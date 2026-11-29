@@ -6,6 +6,7 @@
 #include "app/ExitReason.h"
 #include "render/Renderer.h"
 #include "scene/Camera2D.h"
+#include "scene/CellFill.h"
 #include "scene/Grid.h"
 #include "scene/GridLod.h"
 #include "scene/LodMode.h"
@@ -28,6 +29,11 @@ namespace app {
 /// cámara se aleja demasiado de ese punto, se re-basea (re-subida ocasional,
 /// nunca por cada frame de zoom).
 ///
+/// El relleno de celdas (opcional, decidido en el menú) se dibuja con dos
+/// triángulos por celda —GL_QUADS no existe en core profile— antes que las
+/// líneas: método 1, clic derecho pinta/despinta la celda bajo el cursor;
+/// método 2, patrón aleatorio determinista por hash con el % pedido.
+///
 /// `run()` es bloqueante: retorna al cerrarse la ventana con el motivo de
 /// salida, que decide si el programa vuelve al menú o termina.
 class Application {
@@ -41,7 +47,7 @@ public:
 
     /// Lanza std::runtime_error si no se puede crear la ventana, GLEW, o si la
     /// geometría pedida no cabe en memoria / en un buffer OpenGL.
-    Application(const scene::Grid& grid, scene::LodMode mode);
+    Application(const scene::Grid& grid, scene::LodMode mode, const scene::FillChoice& fill);
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
     ~Application();
@@ -71,6 +77,12 @@ private:
     /// Reconstruye la geometría (LOD o plana) alrededor de la cámara y actualiza
     /// el título.
     void refreshGeometry();
+    /// Relleno: celdas visibles (+margen) -> triangulos GL_QUADS-equivalentes.
+    /// Solo hace trabajo si algo cambió desde la ultima subida (clic, rango
+    /// fuera del margen, o cambio de visibilidad del patron aleatorio).
+    void refreshFillGeometry();
+    /// Rango de celdas tocado por la vista actual.
+    [[nodiscard]] scene::CellRange visibleCellRange() const;
     void updateTitle();
     /// True si hay (re)construir geometría este frame: cambió el paso LOD o la
     /// cámara se alejó del origen de rebasing.
@@ -87,6 +99,8 @@ private:
 
     const scene::Grid& grid_;
     scene::LodMode mode_;
+    scene::FillChoice fill_{};      ///< Decidido en el menu, fijo en la sesion.
+    scene::ClickFillState clicks_;  ///< Metodo 1: celdas marcadas a mano.
     WindowPtr window_;    // declarado antes que renderer_ => se destruye después: el
     scene::Camera2D camera_; // contexto OpenGL sigue vivo al liberar VAO/VBO/shader.
     render::Renderer renderer_;
@@ -95,6 +109,10 @@ private:
     std::int64_t lodStep_ = 0;    // paso LOD actual (0 = todavía no calculado)
     bool geometryBuilt_ = false;  // false hasta la primera subida de geometría
     bool dirty_ = true;           // false => la pantalla ya refleja el estado actual
+    bool fillDirty_ = true;       // true => hay que re-subir el buffer de relleno
+    bool fillRangeValid_ = false; // false hasta la primera subida de relleno
+    bool fillVisible_ = false;    // si el ultimo upload mostraba el patron
+    scene::CellRange fillRange_{};  // rango cubierto por el ultimo upload
     bool dragging_ = false;
     double cursorX_ = 0.0;
     double cursorY_ = 0.0;

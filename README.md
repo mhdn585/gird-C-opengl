@@ -38,6 +38,14 @@ rueda.
 - **Pan**: arrastrar con el botón izquierdo, como si fuera un mapa.
 - **Zoom**: rueda del ratón hacia arriba acerca, hacia abajo aleja; el zoom se
   hace hacia la posición del cursor y está limitado para evitar absurdos.
+- **Relleno de celdas opcional** (se elige en el menú, antes de la ventana):
+  - **Método 1 (clic derecho)**: cada clic pinta o des-pinta la celda bajo el
+    cursor (toggle). La cuadrícula arranca vacía.
+  - **Método 2 (aleatorio)**: el menú pide un porcentaje 1-100; cada celda se
+    rellena de forma independiente con esa probabilidad (hash determinista por
+    celda y semilla de sesión — funciona hasta 2e12 celdas sin almacenar nada).
+  - El relleno es blanco semitransparente (alfa 0.45) y se dibuja **antes** que
+    las líneas, que quedan siempre visibles encima.
 - **Ctrl+C**: cierra la ventana y vuelve al menú de la terminal (re-pregunta
   dimensiones y modo). Funciona tanto con la terminal enfocada (señal SIGINT)
   como con la ventana enfocada (tecla).
@@ -45,7 +53,8 @@ rueda.
 - Vista inicial: toda la cuadrícula visible y centrada (auto-ajuste con margen).
 - Ventana redimensionable manteniendo la proporción (proyección ortográfica).
 - El título de la ventana indica el modo y, con LOD, el paso actual:
-  `— LOD: on — paso: 5` o `— LOD: off`.
+  `— LOD: on — paso: 5` o `— LOD: off`; con relleno, añade
+  `— relleno: clic (N)` o `— relleno: 30 %`.
 
 ## Límites de celdas
 
@@ -82,7 +91,7 @@ cmake --build build -j
 ```
 
 Al arrancar, el programa pregunta en la terminal —primero el tamaño, después el
-método, y solo entonces abre la ventana:
+método de cuadrícula, luego el relleno, y solo entonces abre la ventana:
 
 ```
 === Cuadrícula 2D (OpenGL) ===
@@ -93,8 +102,15 @@ Introduce las dimensiones de la cuadrícula ('q' para salir):
   - LOD activado (s): las líneas se deciman al alejarse para no fundirse.
   - LOD desactivado (n): cuadrícula plana, una línea por celda siempre.
   Usar grid LOD? [s/n] (q sale): s
+  ¿Rellenar celdas? [s/n] (q sale): s
+¿Cómo quieres rellenar las celdas? (se elige antes de abrir la ventana):
+  - Método 1 (1): clic derecho sobre una celda la pinta; otro clic la des-pinta.
+  - Método 2 (2): relleno aleatorio; cada celda se rellena con la probabilidad
+    que indiques (un numero del 1 al 100, interpretado como %).
+  Método de relleno? [1/2] (q sale): 2
+  Porcentaje de celdas a rellenar [1-100] (q sale): 30
 
-Abriendo ventana: 5 filas x 8 columnas, modo adaptativo (LOD)...
+Abriendo ventana: 5 filas x 8 columnas, modo adaptativo (LOD), relleno aleatorio (30 %)...
 ```
 
 Con la ventana abierta:
@@ -103,17 +119,18 @@ Con la ventana abierta:
 |---------------------|--------------------------------------|
 | Moverse por la cuadrícula | Arrastrar con el botón izquierdo |
 | Acercar / alejar    | Rueda del ratón (hacia arriba / abajo) |
+| Pintar/despintar una celda | **Clic derecho** (solo con método 1) |
 | Volver al menú      | **Ctrl+C** (o botón X de la ventana) |
 | Salir del programa  | **Ctrl+Q** (o `q` + Enter en el menú) |
 
 ## Tests
 
 La lógica pura (geometría, cámara, validación) está aislada de OpenGL y se prueba
-con CTest. Son **4 suites**; cada una imprime cuántas aserciones ejecutó (los
+con CTest. Son **5 suites**; cada una imprime cuántas aserciones ejecutó (los
 `check()` dentro de bucles cuentan una vez por línea de código, no por iteración):
 
 ```sh
-ctest --test-dir build -V        # grid (11) · gridlod (66) · camera (25) · menu_input (60)
+ctest --test-dir build -V   # grid (11) · gridlod (66) · camera (25) · menu_input (60) · fill (70)
 ```
 
 | Suite | Cubre |
@@ -122,6 +139,7 @@ ctest --test-dir build -V        # grid (11) · gridlod (66) · camera (25) · m
 | `gridlod` | `niceStep`/`computeStep` (incluidos los 4 casos límite del techo 2e12), niveles, bordes, invariantes, **rebasing**, geometría **plana** (paso fijo 1, sin decimar) |
 | `camera` | fit/pan/zoom/aspect en `double`, límites de zoom, proyección con origen de rebasing, precisión a escala 2e12 |
 | `menu_input` | `parseInteger` de 64-bit, rango por eje, tope de 2e12 celdas totales, `parseLodAnswer` (s/n/q/inválido) y `validateMode` en **ambos modos** |
+| `fill` | `parseFillAnswer`/`parseFillMethod`/rango de %, toggle del estado de clics, determinismo/monotonía/densidad del hash por celda (incluidas coordenadas near 2e12), `cellRangeFor` con clamp y casos vacíos, triangulación y culling de `buildFillGeometry`, `screenToWorld` (clic→celda, Y invertida, precisión 1e12) |
 
 ## Arquitectura
 
@@ -139,15 +157,19 @@ src/
 │   ├── Grid            #   - modelo del pedido: filas x columnas de celdas (64-bit)
 │   ├── LodMode         #   - enum Flat / Adaptive (decisión del menú)
 │   ├── GridLod         #   - niceStep/computeStep/buildLodGeometry/buildFlatGeometry
+│   ├── CellFill        #   - enum FillMode + ClickFillState (toggle) + hash aleatorio
+│   │                   #   - cellRangeFor (culling) y buildFillGeometry (triángulos)
 │   └── Camera2D        #   - pan/zoom/fit, unidades-por-píxel, matriz ortográfica
 └── render/             # todo el estado OpenGL vive aquí (RAII)
     ├── Shader          #   - compilación/enlace con mensajes de error legibles
     ├── BuiltinShaders  #   - GLSL embebido (pos -> clip, color uniforme)
-    └── Renderer        #   - 3 pares VAO/VBO, estático/dinámico, clear negro, draw por nivel
+    └── Renderer        #   - 3 pares VAO/VBO de líneas + 1 de relleno (GL_TRIANGLES
+                        #     con blend, dibujado antes que las líneas)
 ```
 
 Flujo: `main` lee dimensiones → lee el modo (`readLodMode`) → lo valida
-(`validateMode`) → construye `Grid` → `Application` abre la ventana. Cada frame se
+(`validateMode`) → lee el relleno (`readFillChoice`) → construye `Grid` →
+`Application` abre la ventana. Cada frame se
 consulta `computeStep(camera.unitsPerPixel())`; si el paso cambia (o hay que
 re-basear el origen), se regeneran los vértices y `Renderer` los re-sube. En modo
 plano la geometría se construye una vez y sólo cambia el origen de rebasing cuando
@@ -181,6 +203,29 @@ en Mesa, por lo que la jerarquía de niveles se expresa por brillo (0.35, 0.60,
 más `(columnas+1)` verticales — y no recibe el zoom como parámetro: la geometría es
 la misma acerques o alejes, y se sube a la GPU una única vez con `GL_STATIC_DRAW`.
 No hay decimación ni 3 niveles: todas las líneas van al mismo brillo (blanco).
+
+### Relleno de celdas (el "GL_QUADS" en core profile)
+
+La cuadrícula se sigue dibujando con `GL_LINES`; el relleno añade un cuarto buffer
+VAO/VBO en `Renderer` que se dibuja con `glDrawArrays(GL_TRIANGLES, ...)`: como
+`GL_QUADS` **ya no existe en el core profile 3.3** (y `glBegin`/`glEnd` tampoco),
+cada celda se emite como **dos triángulos** — `(v0,v1,v2)` y `(v0,v2,v3)` con las
+esquinas en orden circular—, que es topológicamente el mismo quad.
+
+- **Orden de dibujo**: primero el relleno (blanco con alfa 0.45 y `GL_BLEND`
+  activado solo en ese pase), después las líneas: lo dibujado después pinta encima
+  (no hay depth buffer en 2D), así que la estructura de la cuadrícula nunca queda
+  tapada.
+- **Método 1 (clic)**: el botón derecho traduce pantalla→mundo con
+  `Camera2D::screenToWorld`, hace `floor` para obtener `(col, fila)` y llama a
+  `ClickFillState::toggle` (pintar/despintar). Coste O(clics).
+- **Método 2 (aleatorio)**: sin estado — `randomFilled(col, fila, semilla, %)` es
+  un hash `splitmix64` sobre la coordenada: O(1) memoria, estable al hacer pan y
+  válido hasta 2e12 celdas. Solo se materializan (culling) las celdas del rango
+  visible; si las celdas medirían menos de 1 px (`unitsPerPixel > 1`) el patrón
+  no se dibuja: sería una niebla gris sin información.
+- Los vértices del relleno, igual que las líneas, son `float` **relativos al
+  origen de rebasing**; al re-basear se re-sube también el relleno.
 
 El coste es literal: 12×16 son 30 líneas, 1000×1000 son 2002 líneas (~32 KB) y
 1.2M×1.2M son 2.4M líneas (~37 MB). Ese es el precio de ver cada celda siempre. Por

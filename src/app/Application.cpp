@@ -95,8 +95,9 @@ void Application::windowRefreshCallback(GLFWwindow* window) {
 // Application
 // ---------------------------------------------------------------------------
 
-Application::Application(const scene::Grid& grid, scene::LodMode mode)
-    : grid_{grid}, mode_{mode} {
+Application::Application(const scene::Grid& grid, scene::LodMode mode,
+                         const scene::FillChoice& fill)
+    : grid_{grid}, mode_{mode}, fill_{fill} {
     const std::string title = std::format("Cuadrícula 2D — {} filas × {} columnas",
                                           grid_.rows(), grid_.cols());
 
@@ -170,6 +171,10 @@ ExitReason Application::run() {
             refreshGeometry();
         }
 
+        // Relleno: solo re-subira algo si el clic, el rango visible o la
+        // visibilidad del patron lo piden (en reposo no toca nada).
+        refreshFillGeometry();
+
         if (!dirty_ || fbWidth_ <= 0 || fbHeight_ <= 0) {
             continue; // nada que repintar (o ventana minimizada)
         }
@@ -202,9 +207,60 @@ void Application::refreshGeometry() {
     lodStep_ = geometry.step;
     renderer_.uploadLevels(geometry);
     geometryBuilt_ = true;
+    fillDirty_ = true; // los vertices del relleno tambien dependen del origen
     dirty_ = true;
 
     updateTitle();
+}
+
+void Application::refreshFillGeometry() {
+    if (fill_.mode == scene::FillMode::None) {
+        return;
+    }
+
+    // El patron aleatorio no se pinta cuando las celdas miden menos de un
+    // pixel (seria una niebla): las celdas marcadas a mano, si (son pocas).
+    const bool visiblePattern = fill_.mode == scene::FillMode::Click ||
+                                camera_.unitsPerPixel() <= scene::kMaxUppForRandomFill;
+
+    const scene::CellRange view = visibleCellRange();
+    const bool covered =
+        fillRangeValid_ && view.col0 >= fillRange_.col0 && view.col1 <= fillRange_.col1 &&
+        view.fila0 >= fillRange_.fila0 && view.fila1 <= fillRange_.fila1;
+    if (!fillDirty_ && visiblePattern == fillVisible_ && covered) {
+        return; // la ultima subida sigue cubriendo lo que se ve
+    }
+
+    // Se sube la vista +20 % de margen por cada lado: asi un pan corto dentro
+    // del margen no re-sube nada (las celdas nuevas ya estaban en el buffer).
+    scene::CellRange padded = view;
+    if (!scene::isEmpty(view)) {
+        const std::int64_t padCol = std::max<std::int64_t>(1, (view.col1 - view.col0 + 1) / 5);
+        const std::int64_t padFila =
+            std::max<std::int64_t>(1, (view.fila1 - view.fila0 + 1) / 5);
+        padded.col0 = std::max<std::int64_t>(0, view.col0 - padCol);
+        padded.col1 = std::min<std::int64_t>(grid_.cols() - 1, view.col1 + padCol);
+        padded.fila0 = std::max<std::int64_t>(0, view.fila0 - padFila);
+        padded.fila1 = std::min<std::int64_t>(grid_.rows() - 1, view.fila1 + padFila);
+    }
+
+    const std::vector<float> triangles =
+        visiblePattern ? scene::buildFillGeometry(grid_, origin_, fill_, clicks_, padded)
+                       : std::vector<float>{};
+    renderer_.uploadFill(triangles);
+    fillRange_ = padded;
+    fillRangeValid_ = true;
+    fillVisible_ = visiblePattern;
+    fillDirty_ = false;
+    dirty_ = true; // la pantalla debe reflejar el relleno nuevo
+}
+
+scene::CellRange Application::visibleCellRange() const {
+    const auto center = camera_.center();
+    const double halfW = 0.5 * static_cast<double>(fbWidth_) * camera_.unitsPerPixel();
+    const double halfH = 0.5 * static_cast<double>(fbHeight_) * camera_.unitsPerPixel();
+    return scene::cellRangeFor(grid_, center.x - halfW, center.y - halfH, center.x + halfW,
+                               center.y + halfH);
 }
 
 void Application::updateTitle() {
@@ -212,6 +268,11 @@ void Application::updateTitle() {
                                     grid_.rows(), grid_.cols(), scene::titleName(mode_));
     if (mode_ == scene::LodMode::Adaptive) {
         title += std::format(" — paso: {}", lodStep_);
+    }
+    if (fill_.mode == scene::FillMode::Click) {
+        title += std::format(" — relleno: clic ({})", clicks_.size());
+    } else if (fill_.mode == scene::FillMode::Random) {
+        title += std::format(" — relleno: {} %", fill_.percent);
     }
     glfwSetWindowTitle(window_.get(), title.c_str());
 }
@@ -279,6 +340,28 @@ void Application::handleKey(int key, int action, int mods) {
 }
 
 void Application::handleMouseButton(int button, int action) {
+    // Boton derecho (metodo 1): pinta/despinta la celda bajo el cursor. En los
+    // demas modos el boton derecho no hace nada.
+    if (button == GLFW_MOUSE_BUTTON_RIGHT) {
+        if (action != GLFW_PRESS || fill_.mode != scene::FillMode::Click) {
+            return;
+        }
+        double x = 0.0;
+        double y = 0.0;
+        glfwGetCursorPos(window_.get(), &x, &y);
+        const auto world = camera_.screenToWorld(x, y, fbWidth_, fbHeight_);
+        const auto col = static_cast<std::int64_t>(std::floor(world.x));
+        const auto fila = static_cast<std::int64_t>(std::floor(world.y));
+        if (col < 0 || col >= grid_.cols() || fila < 0 || fila >= grid_.rows()) {
+            return; // fuera de la cuadrícula: nada que marcar
+        }
+        (void)clicks_.toggle(col, fila);
+        fillDirty_ = true;
+        dirty_ = true;
+        updateTitle();
+        return;
+    }
+
     if (button != GLFW_MOUSE_BUTTON_LEFT) {
         return;
     }

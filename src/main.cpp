@@ -1,7 +1,8 @@
 /// Cuadrícula 2D interactiva con OpenGL.
 ///
-/// Flujo: menú en terminal (pide alto, ancho y si se usa LOD) -> sesión de
-/// ventana (pan/zoom) -> Ctrl+C vuelve al menú / Ctrl+Q termina el programa.
+/// Flujo: menú en terminal (pide alto, ancho, si se usa LOD y si se rellenan
+/// celdas) -> sesión de ventana (pan/zoom/relleno) -> Ctrl+C vuelve al menú /
+/// Ctrl+Q termina el programa.
 
 #include <exception>
 #include <iostream>
@@ -10,6 +11,7 @@
 #include "app/ExitReason.h"
 #include "app/SignalHandler.h"
 #include "cli/MenuInput.h"
+#include "scene/CellFill.h"
 #include "scene/Grid.h"
 #include "scene/LodMode.h"
 
@@ -18,6 +20,7 @@ namespace {
 void printControlsHint() {
     std::cout << "  - Arrastra con el botón izquierdo para moverte por la cuadrícula.\n"
                  "  - Rueda del ratón: scroll arriba acerca, scroll abajo aleja.\n"
+                 "  - Con relleno por clic: botón derecho pinta/despinta una celda.\n"
                  "  - Ctrl+C: vuelve a este menú.   Ctrl+Q: sale del programa.\n";
 }
 
@@ -65,11 +68,21 @@ int main() {
                     continue; // no es combinable: volver a preguntar dimensiones y modo
                 }
 
+                const auto fill = menu.readFillChoice();
+                if (!fill) {
+                    break; // 'q' / EOF en la pregunta de relleno: terminar el programa
+                }
+
                 const scene::Grid grid{dimensions->rows, dimensions->cols};
                 std::cout << "\nAbriendo ventana: " << grid.rows() << " filas x " << grid.cols()
-                          << " columnas, modo " << scene::displayName(*mode) << "...\n";
+                          << " columnas, modo " << scene::displayName(*mode) << ", relleno "
+                          << scene::fillDisplayName(fill->mode);
+                if (fill->mode == scene::FillMode::Random) {
+                    std::cout << " (" << fill->percent << " %)";
+                }
+                std::cout << "...\n";
 
-                app::Application application{grid, *mode};
+                app::Application application{grid, *mode, *fill};
                 if (application.run() == app::ExitReason::Quit) {
                     break; // Ctrl+Q
                 }

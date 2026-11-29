@@ -12,7 +12,7 @@ Spanish — keep edits consistent with that.
 
 ```sh
 cmake -S . -B build && cmake --build build -j        # configure+build (Release is the default build type)
-ctest --test-dir build --output-on-failure           # all 4 suites: grid, gridlod, camera, menu_input
+ctest --test-dir build --output-on-failure           # all 5 suites: grid, gridlod, camera, menu_input, fill
 ctest --test-dir build -R gridlod -V                 # single suite
 cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   # ASan+UBSan
 ./build/grid2d                                        # app: needs an X11/Wayland session
@@ -55,6 +55,12 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   the super level; step never goes below 1 (cells are the user-defined unit).
 - Flat mode (`LodMode::Flat`): geometry is built once as `GL_STATIC_DRAW` and must
   stay independent of zoom — no decimation, one brightness for all lines.
+- Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per cell**,
+  not `GL_QUADS` — that primitive was removed from core profile 3.3, do not "fix" it
+  back. The fill pass draws before the lines (white, `kFillAlpha` blend) so lines stay
+  on top; the random pattern deliberately skips drawing when `unitsPerPixel > 1`
+  (sub-pixel fog rule) and its per-cell decision is a seed-stable `splitmix64` hash —
+  never materialize state for the whole grid.
 
 ## Runtime gotchas
 
@@ -74,7 +80,9 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
 - GUI behavior is verified e2e with `xdotool` + `xwd` + ffmpeg pixel analysis.
   When scripting, locate windows by PID (`xdotool search --pid`) — X11 window IDs
   get reused between runs and a stale synthetic keypress can kill the next case's
-  window.
+  window. Note: the WM trims the client area (~1266x668 for the requested
+  1280x720) and the camera fits the *initial* framebuffer — derive pixel math
+  from a reference screenshot, not from the requested window size.
 - The design invariants that were previously tracked in `tasks/` are now encoded in
   this file (see "Precision & LOD invariants" and "Runtime gotchas").
 

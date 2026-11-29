@@ -11,12 +11,12 @@
 namespace render {
 
 Renderer::~Renderer() {
-    for (const Level& level : levels_) {
-        if (level.vao != 0) {
-            glDeleteVertexArrays(1, &level.vao);
+    for (Level* level : {&levels_[0], &levels_[1], &levels_[2], &fill_}) {
+        if (level->vao != 0) {
+            glDeleteVertexArrays(1, &level->vao);
         }
-        if (level.vbo != 0) {
-            glDeleteBuffers(1, &level.vbo);
+        if (level->vbo != 0) {
+            glDeleteBuffers(1, &level->vbo);
         }
     }
     // shader_ se destruye después (miembro declarado antes que levels_).
@@ -29,6 +29,8 @@ void Renderer::initialize(BufferUsage usage) {
         glGenVertexArrays(1, &level.vao);
         glGenBuffers(1, &level.vbo);
     }
+    glGenVertexArrays(1, &fill_.vao);
+    glGenBuffers(1, &fill_.vbo);
     if (std::getenv("GRID2D_GL_LIMITS") != nullptr) {
         GLint elements = 0;
         glGetIntegerv(GL_MAX_ELEMENTS_VERTICES, &elements);
@@ -71,6 +73,13 @@ void Renderer::uploadLevels(const scene::LodGeometry& geometry) {
     uploadLevel(levels_[2], geometry.super, usage_);
 }
 
+void Renderer::uploadFill(const std::vector<float>& triangles) {
+    // El mismo mecanismo de subida (vec2 en atrib 0); el modo de dibujo es
+    // GL_TRIANGLES y el buffer siempre es Dynamic: cambia con cada clic y con
+    // el rango visible durante el pan.
+    uploadLevel(fill_, triangles, BufferUsage::Dynamic);
+}
+
 void Renderer::draw(const std::array<float, 16>& viewProj, int viewportW, int viewportH) {
     glViewport(0, 0, viewportW, viewportH);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -79,6 +88,20 @@ void Renderer::draw(const std::array<float, 16>& viewProj, int viewportW, int vi
     shader_.use();
     shader_.setMatrix4("uViewProj", viewProj);
 
+    // 1) Relleno de celdas PRIMERO, con blending: blanco semitransparente.
+    //    GL_QUADS ya no existe en core profile: cada celda son dos triangulos
+    //    (6 vertices), mismo orden circular que al construirlas.
+    if (fill_.vertexCount > 0) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        shader_.setVec4("uColor", 1.0f, 1.0f, 1.0f, kFillAlpha);
+        glBindVertexArray(fill_.vao);
+        glDrawArrays(GL_TRIANGLES, 0, fill_.vertexCount);
+        glDisable(GL_BLEND);
+    }
+
+    // 2) Lineas de la cuadrícula encima: lo que se dibuja despues pinta sobre
+    //    lo anterior (sin depth buffer en 2D), asi las lineas quedan visibles.
     const float brightness[3] = {kMinorBrightness, kMajorBrightness, kSuperBrightness};
     for (int i = 0; i < 3; ++i) {
         if (levels_[i].vertexCount == 0) {

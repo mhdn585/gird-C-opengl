@@ -86,6 +86,41 @@ LodAnswer parseLodAnswer(std::string_view text) noexcept {
     return LodAnswer::Invalid;
 }
 
+FillAnswer parseFillAnswer(std::string_view text) noexcept {
+    const std::string value = lowered(trimmed(text));
+    if (value.empty()) {
+        return FillAnswer::Invalid;
+    }
+    if (isQuitWord(value)) {
+        return FillAnswer::Quit;
+    }
+    if (value == "s" || value == "si" || value == "sí" || value == "y" || value == "yes") {
+        return FillAnswer::On;
+    }
+    if (value == "n" || value == "no") {
+        return FillAnswer::Off;
+    }
+    return FillAnswer::Invalid;
+}
+
+FillMethodAnswer parseFillMethod(std::string_view text) noexcept {
+    const std::string_view value = trimmed(text);
+    if (isQuitWord(value)) {
+        return FillMethodAnswer::Quit;
+    }
+    if (value == "1") {
+        return FillMethodAnswer::Click;
+    }
+    if (value == "2") {
+        return FillMethodAnswer::Random;
+    }
+    return FillMethodAnswer::Invalid;
+}
+
+bool MenuInput::acceptablePercent(std::int64_t value) noexcept {
+    return value >= scene::kMinFillPercent && value <= scene::kMaxFillPercent;
+}
+
 bool MenuInput::acceptable(std::int64_t value) noexcept {
     return value >= kMinCellsPerDimension && value <= kMaxCellsPerDimension;
 }
@@ -185,6 +220,103 @@ std::optional<scene::LodMode> MenuInput::readLodMode() {
             std::cout << "  Error: responde 's' (usar LOD) o 'n' (cuadrícula plana).\n";
             break;
         }
+    }
+}
+
+std::optional<scene::FillChoice> MenuInput::readFillChoice() {
+    // 1) ¿Rellenar celdas?
+    bool quiere = false;
+    while (!quiere) {
+        std::cout << "  ¿Rellenar celdas? [s/n] (q sale): " << std::flush;
+
+        std::string line;
+        if (!std::getline(std::cin, line)) {
+            std::cout << "\n"; // EOF (Ctrl+D) o lectura interrumpida por una señal
+            return std::nullopt;
+        }
+
+        switch (parseFillAnswer(line)) {
+        case FillAnswer::Off:
+            return scene::FillChoice{}; // mode = None
+        case FillAnswer::Quit:
+            return std::nullopt;
+        case FillAnswer::Invalid:
+            std::cout << "  Error: responde 's' (rellenar) o 'n' (sin relleno).\n";
+            break;
+        case FillAnswer::On:
+            quiere = true;
+            break;
+        }
+    }
+
+    // 2) ¿Con que metodo?
+    std::cout << "¿Cómo quieres rellenar las celdas? (se elige antes de abrir la ventana):\n"
+                 "  - Método 1 (1): clic derecho sobre una celda la pinta; otro clic la "
+                 "des-pinta.\n"
+                 "  - Método 2 (2): relleno aleatorio; cada celda se rellena con la "
+                 "probabilidad\n"
+                 "    que indiques (un numero del 1 al 100, interpretado como %).\n";
+
+    scene::FillChoice choice{};
+    bool choseRandom = false;
+    while (!choseRandom) {
+        std::cout << "  Método de relleno? [1/2] (q sale): " << std::flush;
+
+        std::string line;
+        if (!std::getline(std::cin, line)) {
+            std::cout << "\n";
+            return std::nullopt;
+        }
+
+        switch (parseFillMethod(line)) {
+        case FillMethodAnswer::Click:
+            choice.mode = scene::FillMode::Click;
+            return choice;
+        case FillMethodAnswer::Random:
+            choice.mode = scene::FillMode::Random;
+            choseRandom = true;
+            break;
+        case FillMethodAnswer::Quit:
+            return std::nullopt;
+        case FillMethodAnswer::Invalid:
+            std::cout << "  Error: responde '1' (clic derecho) o '2' (aleatorio).\n";
+            break;
+        }
+    }
+
+    // 3) Metodo aleatorio: porcentaje 1..100 (probabilidad independiente por celda).
+    while (true) {
+        std::cout << "  Porcentaje de celdas a rellenar [" << scene::kMinFillPercent << "-"
+                  << scene::kMaxFillPercent << "] (q sale): " << std::flush;
+
+        std::string line;
+        if (!std::getline(std::cin, line)) {
+            std::cout << "\n";
+            return std::nullopt;
+        }
+
+        const std::string_view value = trimmed(line);
+        if (value.empty()) {
+            continue;
+        }
+        if (isQuitWord(value)) {
+            return std::nullopt;
+        }
+
+        const auto parsed = parseInteger(value);
+        if (!parsed) {
+            std::cout << "  Error: '" << value << "' no es un entero válido.\n";
+            continue;
+        }
+        if (!acceptablePercent(*parsed)) {
+            std::cout << "  Error: el porcentaje debe estar entre " << scene::kMinFillPercent
+                      << " y " << scene::kMaxFillPercent << ".\n";
+            continue;
+        }
+
+        choice.percent = static_cast<int>(*parsed);
+        choice.seed = scene::makeFillSeed();
+        return choice;
     }
 }
 
