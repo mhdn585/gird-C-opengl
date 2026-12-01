@@ -89,8 +89,9 @@ void Renderer::draw(const std::array<float, 16>& viewProj, int viewportW, int vi
     shader_.setMatrix4("uViewProj", viewProj);
 
     // 1) Relleno de celdas PRIMERO, con blending: blanco semitransparente.
-    //    GL_QUADS ya no existe en core profile: cada celda son dos triangulos
-    //    (6 vertices), mismo orden circular que al construirlas.
+    //    GL_QUADS ya no existe en core profile: cada celda (o bloque agregado
+    //    con stride > 1) son dos triangulos (6 vertices), mismo orden circular
+    //    que al construirlas.
     if (fill_.vertexCount > 0) {
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

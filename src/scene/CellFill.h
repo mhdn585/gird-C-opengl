@@ -98,27 +98,52 @@ struct CellRange {
 [[nodiscard]] CellRange cellRangeFor(const Grid& grid, double x0, double y0, double x1,
                                      double y1) noexcept;
 
-/// Triángulos de relleno (x0,y0,x1,y1,x2,y2,...) RELATIVOS a `origin`, una
-/// celda = dos triángulos CCW (v0=(col,fila), v1=(col+1,fila),
-/// v2=(col+1,fila+1), v3=(col,fila+1)):
+/// Stride de los bloques de relleno, en celdas (1 = exacto celda a celda).
+///
+/// El relleno NUNCA se descarta por alejar la cámara ni por tamaño de la
+/// cuadrícula. Cuando la celda mide menos de kFillMinPx píxeles, o cuando el
+/// rango visible no cabe en kMaxFillCellsPerUpload, las celdas se AGREGAN en
+/// bloques `stride x stride` cuya celda ancla está rellena. Las anclas son
+/// múltiplos ABSOLUTOS del stride: el patrón no cambia al hacer pan, solo
+/// cuando cambia el stride (misma filosofía que el paso LOD de las líneas).
+/// La densidad visual del patrón se conserva: las anclas son un muestreo de
+/// los mismos dados de `randomFilled`.
+///  - Click: solo la regla de píxeles manda (el coste es O(número de clics),
+///    el presupuesto de vértices nunca lo limita).
+///  - Random: regla de píxeles + subir el stride hasta que los bloques quepan
+///    en kMaxFillCellsPerUpload. La comprobación es por división (un producto
+///    de dimensiones desbordaría int64 a escala 2e12).
+[[nodiscard]] std::int64_t computeFillStride(double unitsPerPixel,
+                                             const CellRange& visible,
+                                             FillMode mode) noexcept;
+
+/// Triángulos de relleno (x0,y0,x1,y1,x2,y2,...) RELATIVOS a `origin`; cada
+/// celda o bloque relleno son DOS triángulos CCW (v0=(col,fila),
+/// v1=(col+ancho,fila), v2=(col+ancho,fila+alto), v3=(col,fila+alto)), con el
+/// rectángulo clampeado al borde inferior-derecho de la grid:
 ///  - Click: recorre SOLO las celdas marcadas, descartando las del rango
-///    visible (barato: el número de clics).
-///  - Random: recorre el rango visible (culling: nunca más de lo que cabe en
-///    pantalla, topado a kMaxFillCellsPerUpload).
+///    visible (barato: el número de clics). Cada una se dibuja como un quad
+///    de max(1, stride) celdas para que un clic nunca desaparezca al alejar.
+///  - Random: recorre las ANCLAS cuyos bloques tocan el rango visible (el
+///    ancla de una celda visible puede quedar fuera del rango por la
+///    izquierda/arriba y también se emite: todo píxel de la vista queda
+///    cubierto). Coste O(celdas / stride^2) <= kMaxFillCellsPerUpload.
 [[nodiscard]] std::vector<float> buildFillGeometry(const Grid& grid, const Origin& origin,
                                                    const FillChoice& choice,
                                                    const ClickFillState& clicks,
-                                                   const CellRange& visible);
+                                                   const CellRange& visible,
+                                                   std::int64_t stride);
 
-/// Topes del relleno:
-/// - Si el recorrido produce más celdas que esto, se deja de añadir (protege
-///   la memoria del VBO y el índice GLsizei).
+/// Tope de bloques que caben en una sola subida de relleno (protege la
+/// memoria del VBO y el índice GLsizei). Con stride 1, cada bloque equivale a
+/// una celda: es la unidad del presupuesto. `computeFillStride` sube el stride
+/// para respetarlo; nunca se deja de dibujar por tamaño.
 inline constexpr std::int64_t kMaxFillCellsPerUpload = 2'000'000;
 
-/// Con más unidades del mundo por píxel, las celdas miden menos de 1 px y el
-/// relleno aleatorio sería una niebla de puntos: no se dibuja (las celdas
-/// marcadas a mano SÍ, porque son escasas y el usuario las pidió ver).
-inline constexpr double kMaxUppForRandomFill = 1.0;
+/// Tamaño mínimo en pantalla de cada bloque de relleno. Por debajo, los
+/// triángulos sub-píxel se aliasan como niebla de puntos o directamente no
+/// rasterizan (los centros de píxel no los tocan): por eso se agrega.
+inline constexpr double kFillMinPx = 1.0;
 
 /// Rango de entrada del porcentaje del menú.
 inline constexpr int kMinFillPercent = 1;

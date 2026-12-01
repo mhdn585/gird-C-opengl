@@ -32,8 +32,8 @@ enum class BufferUsage {
 /// otros dos buffers quedan vacíos y no generan draw call.
 ///
 /// El relleno de celdas tiene su propio par VAO/VBO y se dibuja PRIMERO con
-/// GL_TRIANGLES (dos triangulos por celda: GL_QUADS no existe en core 3.3) y
-/// blending, para que las lineas de la cuadrícula queden encima.
+/// GL_TRIANGLES (dos triangulos por celda o bloque: GL_QUADS no existe en core
+/// 3.3) y blending, para que las lineas de la cuadrícula queden encima.
 class Renderer {
 public:
     Renderer() = default;

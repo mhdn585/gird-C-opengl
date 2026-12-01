@@ -218,18 +218,10 @@ void Application::refreshFillGeometry() {
         return;
     }
 
-    // El patron aleatorio no se pinta cuando las celdas miden menos de un
-    // pixel (seria una niebla): las celdas marcadas a mano, si (son pocas).
-    const bool visiblePattern = fill_.mode == scene::FillMode::Click ||
-                                camera_.unitsPerPixel() <= scene::kMaxUppForRandomFill;
-
     const scene::CellRange view = visibleCellRange();
     const bool covered =
         fillRangeValid_ && view.col0 >= fillRange_.col0 && view.col1 <= fillRange_.col1 &&
         view.fila0 >= fillRange_.fila0 && view.fila1 <= fillRange_.fila1;
-    if (!fillDirty_ && visiblePattern == fillVisible_ && covered) {
-        return; // la ultima subida sigue cubriendo lo que se ve
-    }
 
     // Se sube la vista +20 % de margen por cada lado: asi un pan corto dentro
     // del margen no re-sube nada (las celdas nuevas ya estaban en el buffer).
@@ -244,15 +236,26 @@ void Application::refreshFillGeometry() {
         padded.fila1 = std::min<std::int64_t>(grid_.rows() - 1, view.fila1 + padFila);
     }
 
+    // Tamano del bloque de relleno en celdas para este zoom/rango. El relleno
+    // ya NO se apaga cuando la celda mide menos de 1 px: se agrega (cada bloque
+    // representa stride^2 celdas cuya ancla esta rellena), de modo que ninguna
+    // zona pintada desaparece al alejar ni con cuadrículas enormes. Ver
+    // scene::computeFillStride para las dos reglas (pixel minimo / presupuesto).
+    const std::int64_t stride =
+        scene::computeFillStride(camera_.unitsPerPixel(), padded, fill_.mode);
+    if (!fillDirty_ && stride == fillStride_ && covered) {
+        return; // la ultima subida sigue cubriendo lo que se ve con el mismo paso
+    }
+
     const std::vector<float> triangles =
-        visiblePattern ? scene::buildFillGeometry(grid_, origin_, fill_, clicks_, padded)
-                       : std::vector<float>{};
+        scene::buildFillGeometry(grid_, origin_, fill_, clicks_, padded, stride);
     renderer_.uploadFill(triangles);
     fillRange_ = padded;
     fillRangeValid_ = true;
-    fillVisible_ = visiblePattern;
+    fillStride_ = stride;
     fillDirty_ = false;
     dirty_ = true; // la pantalla debe reflejar el relleno nuevo
+    updateTitle(); // el titulo muestra el bloque actual: evitamos que quede obsoleto
 }
 
 scene::CellRange Application::visibleCellRange() const {
@@ -273,6 +276,10 @@ void Application::updateTitle() {
         title += std::format(" — relleno: clic ({})", clicks_.size());
     } else if (fill_.mode == scene::FillMode::Random) {
         title += std::format(" — relleno: {} %", fill_.percent);
+        // Solo cuando agrega: deja ver por que el patron se ve en bloques.
+        if (fillStride_ > 1) {
+            title += std::format(" (bloque {})", fillStride_);
+        }
     }
     glfwSetWindowTitle(window_.get(), title.c_str());
 }

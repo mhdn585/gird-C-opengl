@@ -30,9 +30,13 @@ namespace app {
 /// nunca por cada frame de zoom).
 ///
 /// El relleno de celdas (opcional, decidido en el menú) se dibuja con dos
-/// triángulos por celda —GL_QUADS no existe en core profile— antes que las
-/// líneas: método 1, clic derecho pinta/despinta la celda bajo el cursor;
-/// método 2, patrón aleatorio determinista por hash con el % pedido.
+/// triángulos por celda o bloque —GL_QUADS no existe en core profile— antes que
+/// las líneas: método 1, clic derecho pinta/despinta la celda bajo el cursor;
+/// método 2, patrón aleatorio determinista por hash con el % pedido. Al alejar
+/// hasta que la celda mide menos de un píxel (o cuando el rango no cabe en el
+/// buffer), el relleno se dibuja AGREGADO en bloques de `fillStride_` celdas
+/// (ver scene::computeFillStride): nunca desaparece por zoom ni por tamaño de
+/// la cuadrícula.
 ///
 /// `run()` es bloqueante: retorna al cerrarse la ventana con el motivo de
 /// salida, que decide si el programa vuelve al menú o termina.
@@ -77,9 +81,9 @@ private:
     /// Reconstruye la geometría (LOD o plana) alrededor de la cámara y actualiza
     /// el título.
     void refreshGeometry();
-    /// Relleno: celdas visibles (+margen) -> triangulos GL_QUADS-equivalentes.
-    /// Solo hace trabajo si algo cambió desde la ultima subida (clic, rango
-    /// fuera del margen, o cambio de visibilidad del patron aleatorio).
+    /// Relleno: celdas visibles (+margen) -> quads de relleno con stride
+    /// agregado. Solo hace trabajo si algo cambió desde la última subida (clic,
+    /// rango fuera del margen, o cambio de stride por zoom).
     void refreshFillGeometry();
     /// Rango de celdas tocado por la vista actual.
     [[nodiscard]] scene::CellRange visibleCellRange() const;
@@ -111,7 +115,7 @@ private:
     bool dirty_ = true;           // false => la pantalla ya refleja el estado actual
     bool fillDirty_ = true;       // true => hay que re-subir el buffer de relleno
     bool fillRangeValid_ = false; // false hasta la primera subida de relleno
-    bool fillVisible_ = false;    // si el ultimo upload mostraba el patron
+    std::int64_t fillStride_ = -1; // stride usado en la última subida (-1 = nada subido)
     scene::CellRange fillRange_{};  // rango cubierto por el ultimo upload
     bool dragging_ = false;
     double cursorX_ = 0.0;

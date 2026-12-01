@@ -28,7 +28,52 @@ std::uint64_t cellHash(std::int64_t col, std::int64_t fila) noexcept {
     return splitmix64(cx ^ splitmix64(fy + kGold64));
 }
 
+/// Division entera hacia arriba (a >= 0, b >= 1).
+std::int64_t ceilDiv(std::int64_t a, std::int64_t b) noexcept {
+    return a / b + (a % b != 0 ? 1 : 0);
+}
+
+/// Primer ancla <= `from`: multiplo de `stride` cuyo bloque [a, a+stride) toca
+/// `from`. Empezar en el suelo (no en `from`) garantiza que todo pixel de la
+/// vista queda cubierto aunque la ancla caiga fuera del rango por la
+/// izquierda/arriba.
+std::int64_t firstAnchor(std::int64_t from, std::int64_t stride) noexcept {
+    return (from / stride) * stride;
+}
+
 } // namespace
+
+std::int64_t computeFillStride(double unitsPerPixel, const CellRange& visible,
+                               FillMode mode) noexcept {
+    // Regla de pixeles: cada bloque debe cubrir al menos kFillMinPx en
+    // pantalla. niceStep cuantiza a 1, 2, 5, 10, ... asi el stride solo cambia
+    // en umbrales (estable bajo pan, como el paso LOD de las lineas).
+    // Con stride 1 el relleno es exactamente el recorrido celda a celda de
+    // siempre: la agregacion nunca toca el zoom normal.
+    const double upp = (unitsPerPixel > 0.0 && std::isfinite(unitsPerPixel)) ? unitsPerPixel : 1.0;
+    std::int64_t stride = niceStep(upp * kFillMinPx);
+
+    // Regla de presupuesto (solo Random): los bloques que hay que subir deben
+    // caber en kMaxFillCellsPerUpload. Si no caben, se DUPLICA el stride
+    // (re-cuantizado) hasta que quepan: mejor bloques grandes que negro o que
+    // una cuadricula pintada a medias. La comprobacion es por DIVISION porque
+    // nCol*nFila desbordaria int64 con rangos de 2e12 celdas.
+    if (mode == FillMode::Random && !isEmpty(visible)) {
+        const std::int64_t nCol = visible.col1 - visible.col0 + 1;
+        const std::int64_t nFila = visible.fila1 - visible.fila0 + 1;
+        // Termina: con stride >= max(nCol, nFila) hay 2x2 anclas < presupuesto,
+        // y niceStep topa en 2e12 >= cualquier dimension de la grid.
+        while (true) {
+            const std::int64_t anclasCol = ceilDiv(nCol, stride) + 1; // +1: ancla inicial antes del rango
+            const std::int64_t anclasFila = ceilDiv(nFila, stride) + 1;
+            if (anclasCol <= kMaxFillCellsPerUpload / anclasFila) {
+                break;
+            }
+            stride = niceStep(static_cast<double>(stride) * 2.0);
+        }
+    }
+    return stride;
+}
 
 std::size_t ClickFillState::PairHash::operator()(
     const std::pair<std::int64_t, std::int64_t>& p) const noexcept {
@@ -108,20 +153,23 @@ CellRange cellRangeFor(const Grid& grid, double x0, double y0, double x1,
 
 std::vector<float> buildFillGeometry(const Grid& grid, const Origin& origin,
                                     const FillChoice& choice, const ClickFillState& clicks,
-                                    const CellRange& visible) {
+                                    const CellRange& visible, std::int64_t stride) {
     std::vector<float> out;
     if (choice.mode == FillMode::None || grid.empty() || isEmpty(visible)) {
         return out;
     }
+    const std::int64_t s = std::max<std::int64_t>(1, stride);
 
-    /// Una celda -> dos triangulos CCW: v0=(col,fila), v1=(col+1,fila),
-    /// v2=(col+1,fila+1), v3=(col,fila+1). Cada coordenada se pasa por double
-    /// ANTES del float final (mismo cuidado que los bordes de GridLod).
-    const auto emitCell = [&](std::int64_t col, std::int64_t fila) {
+    /// Una celda o bloque -> dos triangulos CCW: v0=(col,fila),
+    /// v1=(col+ancho,fila), v2=(col+ancho,fila+alto), v3=(col,fila+alto). Cada
+    /// coordenada se pasa por double ANTES del float final (mismo cuidado que
+    /// los bordes de GridLod: restar el origin mantiene los vertices pequenos).
+    const auto emitRect = [&](std::int64_t col, std::int64_t fila, std::int64_t ancho,
+                              std::int64_t alto) {
         const double cx0 = static_cast<double>(col) - origin.x;
-        const double cx1 = static_cast<double>(col + 1) - origin.x;
+        const double cx1 = static_cast<double>(col + ancho) - origin.x;
         const double cy0 = static_cast<double>(fila) - origin.y;
-        const double cy1 = static_cast<double>(fila + 1) - origin.y;
+        const double cy1 = static_cast<double>(fila + alto) - origin.y;
         const float x0 = static_cast<float>(cx0);
         const float x1 = static_cast<float>(cx1);
         const float y0 = static_cast<float>(cy0);
@@ -130,32 +178,53 @@ std::vector<float> buildFillGeometry(const Grid& grid, const Origin& origin,
                                x0, y0, x1, y1, x0, y1}); // v0 v2 v3
     };
 
+    /// Bloque de stride celdas clampeado al borde inferior-derecho de la grid:
+    /// en zooms gruesos el ultimo bloque no pinta fuera del mundo.
+    const auto emitBlock = [&](std::int64_t col, std::int64_t fila) {
+        emitRect(col, fila, std::min(s, grid.cols() - col), std::min(s, grid.rows() - fila));
+    };
+
     if (choice.mode == FillMode::Click) {
         // Solo lo que marco el usuario: coste O(clics), con culling al rango.
+        // Cada clic se dibuja como un quad de max(1, stride) celdas: asi un
+        // clic sigue siendo visible a cualquier alejamiento (a sub-pixel un
+        // quad de 1 celda parpadearia por aliasing o no rasterizaria). Los
+        // quads de clics vecinos pueden solaparse: es blanco sobre blanco.
         for (const auto& [col, fila] : clicks.cells()) {
             if (col < visible.col0 || col > visible.col1 || fila < visible.fila0 ||
                 fila > visible.fila1) {
                 continue;
             }
-            emitCell(col, fila);
+            emitBlock(col, fila);
         }
         return out;
     }
 
-    // Random: el rango visible puede ser enorme en terminos absolutos; si no
-    // cabe en el presupuesto, NO se dibuja niebla a medias (agujeros): mejor
-    // nada (ocurre solo con pantallas gigantes a celda ~1px).
-    const double w = static_cast<double>(visible.col1 - visible.col0) + 1.0;
-    const double h = static_cast<double>(visible.fila1 - visible.fila0) + 1.0;
-    if (w * h > static_cast<double>(kMaxFillCellsPerUpload)) {
-        return out;
-    }
+    // Random agregado por bloques: se recorren las ANCLAS (multiplos absolutos
+    // de `stride`) cuyos bloques TOCAN el rango visible, no solo las anclas
+    // dentro de el: si no, una franja delgada de vista dentro de un bloque
+    // grande quedaria negra (agujeros). Con stride 1 esto es el recorrido
+    // celda a celda exacto de siempre.
+    const std::int64_t colBegin = firstAnchor(visible.col0, s);
+    const std::int64_t filaBegin = firstAnchor(visible.fila0, s);
 
-    out.reserve(static_cast<std::size_t>(choice.percent >= 50 ? w * h * 6 : w * h * 3));
-    for (std::int64_t fila = visible.fila0; fila <= visible.fila1; ++fila) {
-        for (std::int64_t col = visible.col0; col <= visible.col1; ++col) {
+    // Reserva orientativa topada (la garantia de cabida la da computeFillStride;
+    // aqui solo se evitan realocaciones). Comparacion por division: un producto
+    // de dimensiones desbordaria int64 a escala 2e12.
+    const std::int64_t anclasCol = ceilDiv(visible.col1 - colBegin + 1, s);
+    const std::int64_t anclasFila = ceilDiv(visible.fila1 - filaBegin + 1, s);
+    const std::int64_t anclas =
+        (anclasCol > kMaxFillCellsPerUpload / std::max<std::int64_t>(1, anclasFila))
+            ? kMaxFillCellsPerUpload
+            : anclasCol * anclasFila;
+    out.reserve(static_cast<std::size_t>(anclas) * (choice.percent >= 50 ? 12u : 6u));
+
+    for (std::int64_t fila = filaBegin; fila <= visible.fila1; fila += s) {
+        for (std::int64_t col = colBegin; col <= visible.col1; col += s) {
+            // El bloque hereda la decision de su ancla: los mismos dados de
+            // siempre, muestreados mas grueso al alejar (densidad conservada).
             if (randomFilled(col, fila, choice.seed, choice.percent)) {
-                emitCell(col, fila);
+                emitBlock(col, fila);
             }
         }
     }
