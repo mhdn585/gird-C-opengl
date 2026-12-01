@@ -50,9 +50,10 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   units a float can't distinguish adjacent cells.
 - The 2e12 total-cells cap is checked by division (`rows <= kMaxTotalCells / cols`),
   never by multiplication, to avoid int64 overflow. Preserve that pattern.
-- LOD: `computeStep = max(1, niceStep(12 * unitsPerPixel))`; steps quantize to
-  1,2,5,10,20,50,… Each line lives in exactly one level; grid borders always render at
-  the super level; step never goes below 1 (cells are the user-defined unit).
+- LOD: `computeStep = niceStep(max(1, unitsPerPixel * minPx))` with `minPx = 12.0`
+  (`scene/GridLod`); steps quantize to 1,2,5,10,20,50,… capped at `kStepCeiling`.
+  Each line lives in exactly one level; grid borders always render at the super
+  level; step never goes below 1 (cells are the user-defined unit).
 - Flat mode (`LodMode::Flat`): geometry is built once as `GL_STATIC_DRAW` and must
   stay independent of zoom — no decimation, one brightness for all lines.
 - Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per cell**,
@@ -64,14 +65,17 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
 
 ## Runtime gotchas
 
-- Dirty-flag rendering (`glfwWaitEventsTimeout` + repaint only on change) is a fix,
-  not a micro-optimization: weak drivers (e.g. crocus, `GL_MAX_ELEMENTS_VERTICES=3000`)
-  SIGABRT when re-rasterizing big flat grids at 60 Hz. Don't switch to continuous
-  rendering.
+- Dirty-flag rendering: repaint only when `dirty_` is set; the loop blocks in
+  `glfwWaitEventsTimeout(0.25)` — the 0.25 s wake-up exists so the main loop can
+  poll the SIGINT flag, so don't "fix" it into a continuous 60 Hz loop: weak
+  drivers (e.g. crocus, `GL_MAX_ELEMENTS_VERTICES=3000`) SIGABRT when
+  re-rasterizing big flat grids.
 - The SIGINT handler must only set an atomic flag that the main loop polls
-  (async-signal-safe). Ctrl+C → return to menu; Ctrl+Q → quit. `sigaction` is
-  deliberately installed without `SA_RESTART` so Ctrl+C also breaks the menu's
-  blocking `getline` — don't add `SA_RESTART`.
+  (async-signal-safe). `sigaction` is deliberately installed without `SA_RESTART`
+  so Ctrl+C also breaks the menu's blocking `getline` — don't add `SA_RESTART`.
+  Exit semantics: Ctrl+C (or SIGINT) → `ExitReason::ReturnToMenu`; Ctrl+Q →
+  `Quit`. With the *window* focused, Ctrl+C arrives as a GLFW key event, not a
+  signal, and is handled in `Application::handleKey`.
 - `glLineWidth` is capped at 1 px in Mesa core profile; LOD hierarchy is expressed by
   brightness (0.35/0.60/1.00), not line width.
 
@@ -83,10 +87,9 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   window. Note: the WM trims the client area (~1266x668 for the requested
   1280x720) and the camera fits the *initial* framebuffer — derive pixel math
   from a reference screenshot, not from the requested window size.
-- The design invariants that were previously tracked in `tasks/` are now encoded in
-  this file (see "Precision & LOD invariants" and "Runtime gotchas").
 
 ## Git
 
-- `master` has no commits yet; `git log` / `git diff HEAD` will fail until the first
-  commit exists. Only ignore rule: `build/`, `build-san/`.
+- Work happens on `main` (remote `origin/main`; no branches/PR flow yet); commit
+  messages are in Spanish.
+- `.gitignore` only covers `build/` and `build-san/` — do not commit build output.
