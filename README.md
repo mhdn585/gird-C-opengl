@@ -49,6 +49,10 @@ rueda.
     celda y semilla de sesión — funciona hasta 2e12 celdas sin almacenar nada).
   - El relleno es blanco semitransparente (alfa 0.45) y se dibuja **antes** que
     las líneas, que quedan siempre visibles encima.
+  - **Resolución al alejar** (ambos métodos): *mosaico* (por defecto, bloques
+    teselados `niceStep`, reconstrucciones solo en umbrales) o *punto 1px*
+    (cada primitiva mide exactamente 1 px por mucho zoom-out; stride continuo
+    `ceil(upp)` y re-construcción casi cada paso de zoom). Ver `scene::FillStyle`.
 - **Ctrl+C**: cierra la ventana y vuelve al menú de la terminal (re-pregunta
   dimensiones y modo). Funciona tanto con la terminal enfocada (señal SIGINT)
   como con la ventana enfocada (tecla).
@@ -57,7 +61,8 @@ rueda.
 - Ventana redimensionable manteniendo la proporción (proyección ortográfica).
 - El título de la ventana indica el modo y, con LOD, el paso actual:
   `— LOD: on — paso: 5` o `— LOD: off`; con relleno, añade
-  `— relleno: clic (N)` o `— relleno: 30 %`.
+  `— relleno: clic (N)` o `— relleno: 30 %`, y cómo se está agregando:
+  `— (bloque 5)` (mosaico) o `— (1px)` (punto exacto).
 
 ## Límites de celdas
 
@@ -112,8 +117,15 @@ Introduce las dimensiones de la cuadrícula ('q' para salir):
     que indiques (un numero del 1 al 100, interpretado como %).
   Método de relleno? [1/2] (q sale): 2
   Porcentaje de celdas a rellenar [1-100] (q sale): 30
+¿Resolución del relleno al alejar? (se elige antes de abrir la ventana):
+  - (1) Mosaico (por defecto): bloques teselados de 1 a 2.5 px;
+    la geometria apenas se reconstruye al hacer zoom.
+  - (2) Punto 1px: cada celda/bloque mide exactamente 1 px por
+    mucho zoom out que se haga; la geometria se reconstruye
+    practicamente en cada paso de zoom.
+  Resolución del relleno? [1/2] (q sale): 1
 
-Abriendo ventana: 5 filas x 8 columnas, modo adaptativo (LOD), relleno aleatorio (30 %)...
+Abriendo ventana: 5 filas x 8 columnas, modo adaptativo (LOD), relleno aleatorio (30 %), resolucion mosaico...
 ```
 
 Con la ventana abierta:

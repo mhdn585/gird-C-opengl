@@ -75,6 +75,13 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   anchor cell (`splitmix64` hash — never materialize state for the whole grid).
   The old `kMaxUppForRandomFill` gate that returned empty geometry is a design
   bug, do not reintroduce it.
+  - Fill style (`scene::FillStyle`, chosen in the menu): `Mosaic` (default) tiles
+    quads of exactly `stride` cells; `Dots1Px` uses a CONTINUOUS stride
+    (`ceil(upp)`, doubled if the budget demands) and fractional width
+    `min(stride, max(upp, 1))` cells so each primitive is exactly 1 screen pixel
+    at any zoom-out — accepted costs: re-upload on almost every zoom step and
+    pattern re-roll. `fillQuadWidth` is the single source of truth for the width,
+    and the app's rebuild check compares BOTH `fillStride_` and `fillQuadW_`.
 
 ## Runtime gotchas
 
