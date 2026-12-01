@@ -50,10 +50,18 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   units a float can't distinguish adjacent cells.
 - The 2e12 total-cells cap is checked by division (`rows <= kMaxTotalCells / cols`),
   never by multiplication, to avoid int64 overflow. Preserve that pattern.
-- LOD: `computeStep = niceStep(max(1, unitsPerPixel * minPx))` with `minPx = 12.0`
-  (`scene/GridLod`); steps quantize to 1,2,5,10,20,50,… capped at `kStepCeiling`.
-  Each line lives in exactly one level; grid borders always render at the super
-  level; step never goes below 1 (cells are the user-defined unit).
+- LOD: the geometry step is `stepFor(grid, upp) = max(niceStep(max(1, upp*12)),
+  niceStep(minStepForBudget(grid)))` (`scene/GridLod`); steps quantize to
+  1,2,5,10,20,50,… capped at `kStepCeiling`. The budget floor (≤
+  `kMaxLodLinesPerAxis` lines per axis, division-checked) exists because geometry
+  is built whole, not culled to the view; `Application::needsRebuild` must compare
+  against `stepFor` (same function), never against `computeStep` alone. Each line
+  lives in exactly one level; grid borders always render at the super level; step
+  never goes below 1 (cells are the user-defined unit).
+- Camera zoom limits are asymmetric on purpose (`Camera2D::fit`): zoom-out is
+  100× the fit; zoom-in is `min(fit/100, 1/64)` — the absolute floor (64 px per
+  cell) matters because with a huge grid fit/100 alone never lets a cell reach
+  1 px, and the wheel dead-ends on a gray mass.
 - Flat mode (`LodMode::Flat`): geometry is built once as `GL_STATIC_DRAW` and must
   stay independent of zoom — no decimation, one brightness for all lines.
 - Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per

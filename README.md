@@ -37,7 +37,10 @@ rueda.
   reposo no se repinta, así que una vista grande no mantiene la GPU al 100 %.
 - **Pan**: arrastrar con el botón izquierdo, como si fuera un mapa.
 - **Zoom**: rueda del ratón hacia arriba acerca, hacia abajo aleja; el zoom se
-  hace hacia la posición del cursor y está limitado para evitar absurdos.
+  hace hacia la posición del cursor. Límites: alejar hasta 100× la vista de
+  encuadre (fit); acercar hasta 100× el fit, pero garantizando como mínimo
+  64 px por celda —en cuadrículas enormes el fit abarca millones de celdas por
+  píxel y la cota relativa sola dejaría la celda invisible para siempre.
 - **Relleno de celdas opcional** (se elige en el menú, antes de la ventana):
   - **Método 1 (clic derecho)**: cada clic pinta o des-pinta la celda bajo el
     cursor (toggle). La cuadrícula arranca vacía.
@@ -179,8 +182,11 @@ la precisión lo pide. Al cerrar, `ExitReason` decide si volver al menú o termi
 
 ```
 upp = unidades_del_mundo_por_pixel (zoom)          # Camera2D
-paso = max(1, niceStep(12 * upp))                  # 1,2,5,10,20,50...
+paso = stepFor(grid, upp)                          # 1,2,5,10,20,50...
+     = max(niceStep(12 * upp), niceStep(celda_min_por_presupuesto))
        # 12 px = separacion minima en pantalla entre lineas consecutivas
+       # presupuesto: como mucho kMaxLodLinesPerAxis lineas por eje (geometria
+       # completa, no se culla a la vista)
 nivel(x) = super si x % 25*paso == 0 o x es borde
          = major si x %  5*paso == 0
          = minor en el resto
@@ -190,8 +196,11 @@ Al alejar, cuando las líneas del nivel actual empezarían a separarse menos de
 12 px, el paso sube de peldaño (1→2→5→10→…) y las líneas intermedias dejan de
 dibujarse: n celdas pequeñas se convierten en 1 celda del nivel superior en vez
 de aplastarse en una masa. El paso mínimo es 1 celda (no se subdividen las
-celdas al acercar; son la unidad semántica definida por el usuario). La
-aritmética es entera sobre posiciones de celdas, sin epsilon flotantes.
+celdas al acercar; son la unidad semántica definida por el usuario), salvo en
+cuadrículas extremadamente alargadas (un eje de miles de millones de celdas),
+donde el presupuesto de líneas por eje impone un suelo —es el precio de construir
+la geometría entera en vez de cullarla a la vista—. La aritmética es entera sobre
+posiciones de celdas, sin epsilon flotantes.
 
 Nota de implementación: el grosor de línea en core profile está limitado a 1 px
 en Mesa, por lo que la jerarquía de niveles se expresa por brillo (0.35, 0.60,
