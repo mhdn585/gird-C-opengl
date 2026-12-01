@@ -218,12 +218,18 @@ esquinas en orden circular—, que es topológicamente el mismo quad.
   tapada.
 - **Método 1 (clic)**: el botón derecho traduce pantalla→mundo con
   `Camera2D::screenToWorld`, hace `floor` para obtener `(col, fila)` y llama a
-  `ClickFillState::toggle` (pintar/despintar). Coste O(clics).
+  `ClickFillState::toggle` (pintar/despintar). Coste O(clics). Al alejar hasta
+  que la celda mide menos de 1 px, cada clic se dibuja como un bloque de
+  `stride` celdas: un clic nunca desaparece por zoom.
 - **Método 2 (aleatorio)**: sin estado — `randomFilled(col, fila, semilla, %)` es
   un hash `splitmix64` sobre la coordenada: O(1) memoria, estable al hacer pan y
   válido hasta 2e12 celdas. Solo se materializan (culling) las celdas del rango
-  visible; si las celdas medirían menos de 1 px (`unitsPerPixel > 1`) el patrón
-  no se dibuja: sería una niebla gris sin información.
+  visible. Cuando la celda mide menos de 1 px o el rango no cabe en el presupuesto
+  de vértices (`kMaxFillCellsPerUpload`), el patrón se dibuja **agregado en
+  bloques** `stride × stride` (anclas en múltiplos absolutos del stride, decisión
+  heredada de su celda ancla): la densidad se conserva y **ninguna zona rellena
+  desaparece jamás** por alejar la cámara o por tamaño de la cuadrícula (la regla
+  antigua —no pintar bajo 1 px— dejaba la vista en negro: era un error de diseño).
 - Los vértices del relleno, igual que las líneas, son `float` **relativos al
   origen de rebasing**; al re-basear se re-sube también el relleno.
 

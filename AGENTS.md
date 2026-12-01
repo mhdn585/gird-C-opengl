@@ -56,12 +56,17 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   level; step never goes below 1 (cells are the user-defined unit).
 - Flat mode (`LodMode::Flat`): geometry is built once as `GL_STATIC_DRAW` and must
   stay independent of zoom — no decimation, one brightness for all lines.
-- Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per cell**,
-  not `GL_QUADS` — that primitive was removed from core profile 3.3, do not "fix" it
-  back. The fill pass draws before the lines (white, `kFillAlpha` blend) so lines stay
-  on top; the random pattern deliberately skips drawing when `unitsPerPixel > 1`
-  (sub-pixel fog rule) and its per-cell decision is a seed-stable `splitmix64` hash —
-  never materialize state for the whole grid.
+- Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per
+  cell/block**, not `GL_QUADS` — that primitive was removed from core profile 3.3,
+  do not "fix" it back. The fill pass draws before the lines (white, `kFillAlpha`
+  blend) so lines stay on top. **Aggregation replaces the old sub-pixel fog rule**:
+  filled zones must NEVER vanish due to zoom-out or grid size — when cells are
+  sub-pixel or the visible range exceeds `kMaxFillCellsPerUpload`,
+  `computeFillStride` grows a `stride` (niceStep-quantized, so it is stable under
+  pan like the LOD step) and blocks inherit the decision of their absolute-multiple
+  anchor cell (`splitmix64` hash — never materialize state for the whole grid).
+  The old `kMaxUppForRandomFill` gate that returned empty geometry is a design
+  bug, do not reintroduce it.
 
 ## Runtime gotchas
 
