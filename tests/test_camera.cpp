@@ -81,6 +81,38 @@ int main() {
     }
     check(near(clamp.unitsPerPixel(), fitUpp * 100.0, 1e-3), "zoom out limitado a fit*100");
 
+    // --- Suelo ABSOLUTO de acercamiento: en grids grandes el limite relativo
+    // fit/100 se queda lejos (con ~153 celdas/pixel en el fit de una 100k^2,
+    // fit/100 jamas deja ver una celda). El zoom minimo garantiza 64 px/celda.
+    {
+        Camera2D deep;
+        deep.fit(100'000.0, 100'000.0, 1280, 720, 0.10);
+        const double baseUpp = deep.unitsPerPixel();
+        check(near(baseUpp, 100'000.0 * 1.1 / 720.0, 1e-12), "fit 100k^2: upp = 110000/720");
+        for (int i = 0; i < 3000; ++i) {
+            deep.zoomByScroll(1.0, 640.0, 360.0, 1280, 720);
+        }
+        check(near(deep.unitsPerPixel(), 1.0 / 64.0, 1e-12),
+              "100k^2: zoom in hasta 64 px/celda (el suelo absoluto manda)");
+        for (int i = 0; i < 3000; ++i) {
+            deep.zoomByScroll(-1.0, 640.0, 360.0, 1280, 720);
+        }
+        check(near(deep.unitsPerPixel(), baseUpp * 100.0, 1e-6),
+              "100k^2: el limite de alejamiento no cambia (fit*100)");
+    }
+    {
+        // Grids pequenas: exactamente igual que antes (manda la cota relativa:
+        // fit/100 es mas profundo que 64 px/celda).
+        Camera2D small;
+        small.fit(10.0, 10.0, 800, 600, 0.10);
+        const double fitUpp = small.unitsPerPixel();
+        for (int i = 0; i < 3000; ++i) {
+            small.zoomByScroll(1.0, 400.0, 300.0, 800, 600);
+        }
+        check(near(small.unitsPerPixel(), fitUpp * 0.01, 1e-3),
+              "10x10: minimo sigue siendo fit/100 (sin regresiones)");
+    }
+
     // --- matriz de proyeccion (vertices absolutos): centro -> NDC (0,0)
     Camera2D proj;
     proj.fit(10.0, 10.0, 800, 600, 0.10);

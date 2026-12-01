@@ -220,6 +220,33 @@ int main() {
     }
     check(monotonic, "computeStep monotono no decreciente hasta 1e12");
 
+    // --- stepFor / minStepForBudget: suelo de presupuesto de lineas ---
+    // La camara ya permite zooms profundos en cualquier grid (suelo absoluto
+    // de 64 px/celda en Camera2D), y la geometria LOD se construye ENTERA (no
+    // se culla a la vista): sin este suelo, un eje de miles de millones de
+    // celdas pediria miles de millones de lineas al acercar de mas.
+    {
+        check(minStepForBudget(Grid{5, 8}) == 1, "grid normal: suelo 1 (nunca manda)");
+        check(minStepForBudget(Grid{1'414'214, 1'414'214}) == 1,
+              "cuadrada maxima legal (~2e12 totales): el suelo no entra nunca");
+        check(minStepForBudget(Grid{1, 2'000'000'000'000LL}) == 1'000'000,
+              "eje 2e12: ceilDiv(2e12, presupuesto 2e6) = 1e6");
+        check(stepFor(Grid{1, 2'000'000'000'000LL}, 0.0001) == 1'000'000,
+              "zoom profundo alargada: el paso no baja del suelo (no hay OOM)");
+        check(stepFor(Grid{1, 2'000'000'000'000LL}, 20.0) == 1'000'000,
+              "a 20 upp el suelo (1e6) sigue mandando sobre computeStep (500)");
+        check(stepFor(Grid{5, 8}, 0.0001) == 1, "grid normal: stepFor == computeStep");
+
+        // buildLodGeometry respeta el suelo aunque el upx pida paso 1:
+        const Grid alargada{1, 2'000'000'000'000LL};
+        const auto geo = buildLodGeometry(alargada, 0.0001, Origin{1'000'000'000'000.0, 0.5});
+        check(geo.step == 1'000'000, "la geometria usa stepFor, no computeStep a secas");
+        const auto porNivel = [](const std::vector<float>& v) { return v.size() / 4u; };
+        check(porNivel(geo.minor) + porNivel(geo.major) + porNivel(geo.super) <=
+                  static_cast<std::size_t>(kMaxLodLinesPerAxis) * 4u,
+              "lineas totales dentro del presupuesto: sin reventar la memoria");
+    }
+
     // --- 5x8 con paso 1: descomposicion exacta en niveles ---
     const Grid g{5, 8};
     const Origin none{0.0, 0.0};

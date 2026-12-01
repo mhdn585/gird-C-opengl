@@ -104,6 +104,22 @@ std::int64_t computeStep(double unitsPerPixel, double minPx) noexcept {
     return niceStep(std::max(1.0, unitsPerPixel * minPx));
 }
 
+std::int64_t minStepForBudget(const Grid& grid) noexcept {
+    const std::int64_t extent = std::max(grid.rows(), grid.cols());
+    if (extent <= kMaxLodLinesPerAxis) {
+        return 1; // el peor caso (paso 1) ya cabe: ni se hace la division
+    }
+    // Techo entero de extent / presupuesto, por division (nunca multiplicar:
+    // extent puede llegar a 2e12).
+    return extent / kMaxLodLinesPerAxis + (extent % kMaxLodLinesPerAxis ? 1 : 0);
+}
+
+std::int64_t stepFor(const Grid& grid, double unitsPerPixel, double minPx) noexcept {
+    // El suelo de presupuesto se cuantiza con niceStep para respetar la
+    // secuencia 1, 2, 5, 10, ... del LOD (y que niveles 5x/25x sigan alineados).
+    return std::max(computeStep(unitsPerPixel, minPx), niceStep(minStepForBudget(grid)));
+}
+
 LodGeometry buildLodGeometry(const Grid& grid, double unitsPerPixel, const Origin& origin,
                              double minPx) {
     LodGeometry geometry;
@@ -112,7 +128,10 @@ LodGeometry buildLodGeometry(const Grid& grid, double unitsPerPixel, const Origi
         geometry.step = 0; // sin celdas: no hay ninguna linea que dibujar
         return geometry;
     }
-    geometry.step = computeStep(unitsPerPixel, minPx);
+    // stepFor (no computeStep a secas): con el suelo de acercamiento de la
+    // camara, un zoom profundo podria pedir paso 1 en un eje de miles de
+    // millones de celdas; el presupuesto del buffer impone el minimo.
+    geometry.step = stepFor(grid, unitsPerPixel, minPx);
     const std::int64_t step = geometry.step;
 
     const auto floatsFor = [step](std::int64_t extent) {

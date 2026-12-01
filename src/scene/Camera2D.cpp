@@ -8,6 +8,19 @@ namespace scene {
 namespace {
 constexpr double kMinZoomFactor = 0.01;  // hasta 100x de acercamiento sobre el fit
 constexpr double kMaxZoomFactor = 100.0; // hasta 100x de alejamiento sobre el fit
+
+/// Suelo ABSOLUTO de acercamiento, en pixels por celda. La cota relativa
+/// (fit/100) esta anclada al tamano de la cuadricula: con grids enormes
+/// (millones de celdas por pixel en el fit) deja la celda por debajo de 1 px
+/// y la rueda se bloqueaba sin haber visto nunca una celda entera. Con este
+/// suelo el minimo es el mas generoso de los dos (nunca se puede acercar MENOS
+/// que antes; las grids pequenas conservan exactamente su rango actual).
+/// 64 px por celda es holgado: el LOD y el relleno ya no subdividen la celda
+/// (es la unidad definida por el usuario), asi que mas alla no hay nada que
+/// ver. El presupuesto de lineas de grids extremadamente alargadas lo acota
+/// scene::stepFor, no la camara.
+constexpr double kCellDeepPx = 64.0;
+
 constexpr float kNearZ = -1.0f;
 constexpr float kFarZ = 1.0f;
 
@@ -39,7 +52,9 @@ void Camera2D::fit(double worldWidth, double worldHeight, int viewportW, int vie
 
     baseUnitsPerPixel_ = std::max(fittedWidth / static_cast<double>(viewportW),
                                   fittedHeight / static_cast<double>(viewportH));
-    minUnitsPerPixel_ = baseUnitsPerPixel_ * kMinZoomFactor;
+    // Acercarse: hasta 100x el fit O hasta 64 px por celda, lo que se alcance
+    // ANTES (el minimo de cotas = el maximo zoom-in). Alejarse: 100x el fit.
+    minUnitsPerPixel_ = std::min(baseUnitsPerPixel_ * kMinZoomFactor, 1.0 / kCellDeepPx);
     maxUnitsPerPixel_ = baseUnitsPerPixel_ * kMaxZoomFactor;
     unitsPerPixel_ = baseUnitsPerPixel_;
 

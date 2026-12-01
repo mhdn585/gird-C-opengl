@@ -49,6 +49,29 @@ struct LodGeometry {
 /// `unitsPerPixel` = unidades del mundo por píxel (camera.unitsPerPixel()).
 [[nodiscard]] std::int64_t computeStep(double unitsPerPixel, double minPx = 12.0) noexcept;
 
+/// Máximo de líneas por eje que el LOD acepta generar: la geometría no se
+/// culla a la vista (se construye entera), así que sin este suelo un zoom
+/// profundo en una cuadrícula extremadamente alargada (eje de ~2e12) pediría
+/// miles de millones de vértices. El valor alinea la memoria con el presupuesto
+/// que el proyecto ya acepta para el relleno (kMaxFillCellsPerUpload: ~2M de
+/// primitivas, decenas de MB). El límite de índice duro lo sigue vigilando
+/// kMaxLinesPerBuffer en el renderer (defensa en profundidad).
+inline constexpr std::int64_t kMaxLodLinesPerAxis = 2'000'000;
+
+/// Paso mínimo (en celdas) para que las líneas de UN eje quepan en el
+/// presupuesto: extent/step + 1 <= kMaxLodLinesPerAxis. Vale 1 salvo en
+/// cuadrículas extremadamente alargadas (un eje por encima de ~2e6 celdas no
+/// admite ya paso 1... en la práctica, solo los ejes de miles de millones).
+/// La comprobación es por división (un producto desbordaría int64 a 2e12).
+[[nodiscard]] std::int64_t minStepForBudget(const Grid& grid) noexcept;
+
+/// El paso que la geometría usa de verdad: max(computeStep, suelo de presupuesto
+/// cuantizado con niceStep). ES la función de decisión de reconstrucción
+/// (app::Application::needsRebuild) para que el paso observado por la app y el
+/// generado por buildLodGeometry no puedan divergir al acercar de más.
+[[nodiscard]] std::int64_t stepFor(const Grid& grid, double unitsPerPixel,
+                                   double minPx = 12.0) noexcept;
+
 /// Genera los vértices (x0,y0,x1,y1,...) de los tres niveles para ver la
 /// cuadrícula con el zoom actual. Pura y determinista: solo depende de
 /// (rows, cols, unitsPerPixel, minPx, origin).

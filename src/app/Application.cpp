@@ -290,8 +290,10 @@ bool Application::needsRebuild() const {
     }
 
     // 1) LOD: cambiar de peldaño de paso obliga a regenerar la decimación.
+    //    stepFor (no computeStep): incluye el suelo de presupuesto por líneas,
+    //    que es el paso que buildLodGeometry usa realmente en el zoom profundo.
     if (mode_ == scene::LodMode::Adaptive &&
-        scene::computeStep(camera_.unitsPerPixel()) != lodStep_) {
+        scene::stepFor(grid_, camera_.unitsPerPixel()) != lodStep_) {
         return true;
     }
 

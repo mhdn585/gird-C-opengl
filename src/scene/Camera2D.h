@@ -30,7 +30,10 @@ public:
     Camera2D() = default;
 
     /// Ajusta la vista para que quepa `worldWidth` x `worldHeight` en el
-    /// viewport dado, con un margen extra (fracción de la cuadrícula).
+    /// viewport dado, con un margen extra (fracción de la cuadrícula), y fija
+    /// los límites de zoom: alejamiento hasta 100× el fit; acercamiento hasta
+    /// 100× el fit PERO garantizando como mínimo 64 píxeles por celda (en
+    /// cuadrículas enormes el límite absoluto manda: ver Camera2D.cpp).
     void fit(double worldWidth, double worldHeight, int viewportW, int viewportH,
              double margin = 0.10);
 
