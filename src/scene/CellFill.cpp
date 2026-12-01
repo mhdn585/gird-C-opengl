@@ -43,61 +43,46 @@ std::int64_t firstAnchor(std::int64_t from, std::int64_t stride) noexcept {
 
 } // namespace
 
-std::int64_t computeFillStride(double unitsPerPixel, const CellRange& visible, FillMode mode,
-                               FillStyle style) noexcept {
+std::int64_t computeFillStride(double unitsPerPixel, const CellRange& visible,
+                               FillMode mode) noexcept {
+    // Regla de pixeles, cuantizacion CONTINUA: el menor entero de celdas cuyo
+    // bloque cubre kFillMinPx en pantalla (con upx basura => 1, el camino
+    // exacto celda a celda de siempre). Es el metodo definitivo del relleno:
+    // NO sustituir por niceStep "para ahorrar re-subidas"; que el stride
+    // cambie casi cada paso de zoom es el coste aceptado del punto exacto.
     const bool valid = (unitsPerPixel > 0.0 && std::isfinite(unitsPerPixel));
-    const double upp = valid ? unitsPerPixel : 1.0;
-
-    std::int64_t stride;
-    if (style == FillStyle::Dots1Px) {
-        // Cuantizacion CONTINUA: el menor entero de bloques que cubre 1 px.
-        // (Con upx basura => 1, el camino exacto.)
-        stride = valid ? std::max<std::int64_t>(1, static_cast<std::int64_t>(
-                                                             std::ceil(upp * kFillMinPx)))
-                       : 1;
-    } else {
-        // Regla de pixeles mosaico: niceStep cuantiza a 1, 2, 5, 10, ... asi el
-        // stride solo cambia en umbrales (estable bajo pan y en el zoom, como el
-        // paso LOD de las lineas). Con stride 1 el relleno es exactamente el
-        // recorrido celda a celda de siempre.
-        stride = niceStep(upp * kFillMinPx);
-    }
+    std::int64_t stride = valid ? std::max<std::int64_t>(
+                                      1, static_cast<std::int64_t>(std::ceil(unitsPerPixel *
+                                                                              kFillMinPx)))
+                                : 1;
 
     // Regla de presupuesto (solo Random): los bloques que hay que subir deben
-    // caber en kMaxFillCellsPerUpload. Si no caben, se DUPLICA el stride
-    // (re-cuantizado en Mosaic, doblado puro en Dots) hasta que quepan: mejor
-    // bloques grandes que negro o que una cuadricula pintada a medias. La
-    // comprobacion es por DIVISION porque nCol*nFila desbordaria int64 a 2e12.
+    // caber en kMaxFillCellsPerUpload. Si no caben, se DUPLICA el stride hasta
+    // que quepan: mejor puntos separados que negro o que una cuadricula
+    // pintada a medias. La comprobacion es por DIVISION porque nCol*nFila
+    // desbordaria int64 con rangos de 2e12 celdas.
     if (mode == FillMode::Random && !isEmpty(visible)) {
         const std::int64_t nCol = visible.col1 - visible.col0 + 1;
         const std::int64_t nFila = visible.fila1 - visible.fila0 + 1;
-        // Termina: con stride >= max(nCol, nFila) hay 2x2 anclas < presupuesto,
-        // y el tope superior (niceStep: kStepCeiling; Dots: el propio max) lo
-        // garantiza.
+        // Termina: con stride >= max(nCol, nFila) hay 2x2 anclas < presupuesto.
         while (true) {
             const std::int64_t anclasCol = ceilDiv(nCol, stride) + 1; // +1: ancla inicial antes del rango
             const std::int64_t anclasFila = ceilDiv(nFila, stride) + 1;
             if (anclasCol <= kMaxFillCellsPerUpload / anclasFila) {
                 break;
             }
-            stride = (style == FillStyle::Dots1Px)
-                         ? stride * 2
-                         : niceStep(static_cast<double>(stride) * 2.0);
+            stride *= 2;
         }
     }
     return stride;
 }
 
-double fillQuadWidth(double unitsPerPixel, std::int64_t stride, FillStyle style) noexcept {
-    if (style == FillStyle::Mosaic) {
-        return static_cast<double>(std::max<std::int64_t>(1, stride));
-    }
-    // Dots1Px: 1 px exactos = upx celdas de ancho. max(_, 1): con celda >= 1 px
-    // (upx <= 1, stride 1) se pinta la celda COMPLETA, no un puntito dentro.
-    // min(_, stride): si el presupuesto subio el stride por encima de upx, el
-    // punto sigue sin solaparse con el de la ancla vecina.
-    const double upp = (unitsPerPixel > 0.0 && std::isfinite(unitsPerPixel)) ? unitsPerPixel
-                                                                             : 1.0;
+double fillQuadWidth(double unitsPerPixel, std::int64_t stride) noexcept {
+    // max(upx, 1): con celda >= 1 px (upx <= 1) se pinta la celda COMPLETA, no
+    // un puntito dentro. min(_, stride): si el presupuesto doblo el stride por
+    // encima de upx, el punto sigue sin solaparse con el de la ancla vecina.
+    const double upp =
+        (unitsPerPixel > 0.0 && std::isfinite(unitsPerPixel)) ? unitsPerPixel : 1.0;
     return std::min(static_cast<double>(std::max<std::int64_t>(1, stride)),
                     std::max(upp * kFillMinPx, 1.0));
 }
@@ -187,10 +172,9 @@ std::vector<float> buildFillGeometry(const Grid& grid, const Origin& origin,
         return out;
     }
     const std::int64_t s = std::max<std::int64_t>(1, stride);
-    // Ancho del quad segun estilo: Mosaic tesela (ancho == stride); Dots1Px
-    // clava 1 px (ancho == upx celdas). En celdas, double; el clamp al borde
-    // de la grid se hace en emitBlock.
-    const double ancho = fillQuadWidth(unitsPerPixel, s, choice.style);
+    // Ancho del quad: 1 px exactos segun upx (fillQuadWidth); con celda >= 1 px
+    // es la celda entera. Los bloques no teselan: son puntos de un pixel.
+    const double ancho = fillQuadWidth(unitsPerPixel, s);
 
     /// Una celda o bloque -> dos triangulos CCW: v0=(col,fila),
     /// v1=(col+ancho,fila), v2=(col+ancho,fila+alto), v3=(col,fila+alto). Cada
@@ -219,11 +203,9 @@ std::vector<float> buildFillGeometry(const Grid& grid, const Origin& origin,
 
     if (choice.mode == FillMode::Click) {
         // Solo lo que marco el usuario: coste O(clics), con culling al rango.
-        // Cada clic ocupa el quad del estilo (stride celdas en Mosaic, 1 px en
-        // Dots): asi un clic sigue siendo visible a cualquier alejamiento (a
-        // sub-pixel un quad de 1 celda parpadearia por aliasing o no
-        // rasterizaria). En Mosaic los quads de clics vecinos pueden solaparse:
-        // es blanco sobre blanco.
+        // Cada clic ocupa el quad de 1 px (fillQuadWidth): asi un clic sigue
+        // siendo visible a cualquier alejamiento (a sub-pixel un quad de 1
+        // celda parpadearia por aliasing o no rasterizaria).
         for (const auto& [col, fila] : clicks.cells()) {
             if (col < visible.col0 || col > visible.col1 || fila < visible.fila0 ||
                 fila > visible.fila1) {

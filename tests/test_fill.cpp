@@ -46,15 +46,6 @@ void checkMethod(std::string_view text, cli::FillMethodAnswer expected, const ch
     }
 }
 
-void checkStyle(std::string_view text, cli::FillStyleAnswer expected, const char* what,
-                std::source_location loc = std::source_location::current()) {
-    assertSites.insert(loc.line());
-    if (cli::parseFillStyle(text) != expected) {
-        ++failures;
-        std::printf("FALLO: parseFillStyle(\"%s\") != %s\n", std::string(text).c_str(), what);
-    }
-}
-
 } // namespace
 
 int main() {
@@ -80,15 +71,6 @@ int main() {
     checkMethod("3", cli::FillMethodAnswer::Invalid, "'3' no es un metodo");
     checkMethod("clic", cli::FillMethodAnswer::Invalid, "texto no: solo 1/2");
     checkMethod("", cli::FillMethodAnswer::Invalid, "vacio re-pregunta");
-
-    // --- parseFillStyle: 1/2 (resolucion al alejar) ---
-    checkStyle("1", cli::FillStyleAnswer::Mosaic, "'1' mosaico (por defecto)");
-    checkStyle(" 2", cli::FillStyleAnswer::Dots, "'2' punto 1px");
-    checkStyle("q", cli::FillStyleAnswer::Quit, "'q' sale");
-    checkStyle("SALIR", cli::FillStyleAnswer::Quit, "'SALIR' sale");
-    checkStyle("3", cli::FillStyleAnswer::Invalid, "'3' no es una resolucion");
-    checkStyle("mosaico", cli::FillStyleAnswer::Invalid, "texto no: solo 1/2");
-    checkStyle("", cli::FillStyleAnswer::Invalid, "vacio re-pregunta");
 
     // --- porcentaje aceptable: 1..100 ---
     check(MenuInput::acceptablePercent(1), "1 es aceptable");
@@ -227,31 +209,32 @@ int main() {
     const scene::CellRange todo{0, 7, 0, 4};
     const std::vector<float> esperado = {3, 2, 4, 2, 4, 3, // v0 v1 v2
                                          3, 2, 4, 3, 3, 3}; // v0 v2 v3
-    check(scene::buildFillGeometry(grid, origen, clic, clicks, todo, 1) == esperado,
+    check(scene::buildFillGeometry(grid, origen, clic, clicks, todo, 1, 1.0) == esperado,
           "celda clickeada: 12 floats exactos (dos triangulos)");
 
     scene::ClickFillState vacioState;
-    check(scene::buildFillGeometry(grid, origen, clic, vacioState, todo, 1).empty(),
+    check(scene::buildFillGeometry(grid, origen, clic, vacioState, todo, 1, 1.0).empty(),
           "sin clics => sin geometria");
 
     {
         const scene::CellRange otraZona{0, 1, 0, 1};
-        check(scene::buildFillGeometry(grid, origen, clic, clicks, otraZona, 1).empty(),
+        check(scene::buildFillGeometry(grid, origen, clic, clicks, otraZona, 1, 1.0).empty(),
               "culling: celda fuera del rango visible no se dibuja");
     }
     {
         const scene::Origin rebase{3.0, 2.0};
-        const auto v = scene::buildFillGeometry(grid, rebase, clic, clicks, todo, 1);
+        const auto v = scene::buildFillGeometry(grid, rebase, clic, clicks, todo, 1, 1.0);
         check(v.size() == 12 && v[0] == 0.0f && v[1] == 0.0f && v[4] == 1.0f && v[5] == 1.0f,
               "rebasing: vertices relativos al origin");
     }
     {
-        // Clic con stride > 1: el quad crece a stride celdas (clampeado a la
-        // grid: aqui cols=8 -> ancho 5, rows=5 -> alto 3) para que el clic se
-        // vea siempre, ni que sea un bloque.
-        const auto v = scene::buildFillGeometry(grid, origen, clic, clicks, todo, 5);
-        check(v.size() == 12 && v[0] == 3.0f && v[1] == 2.0f && v[4] == 8.0f && v[5] == 5.0f,
-              "clic agregado: quad de stride celdas clampeado al borde");
+        // Clic con stride > 1 (celda sub-pixel, upx 4.5): el quad mide upx
+        // celdas == 1 px (no stride: aqui stride 5 solo españa anclas), con el
+        // alto clampeado al borde de la grid (rows=5 => alto 3).
+        const auto v = scene::buildFillGeometry(grid, origen, clic, clicks, todo, 5, 4.5);
+        check(v.size() == 12 && v[0] == 3.0f && v[1] == 2.0f && std::fabs(v[4] - 7.5f) < 1e-4 &&
+                  v[5] == 5.0f,
+              "clic alejado: punto de upx celdas clampeado al borde");
     }
 
     // Random: con p=100 se rellena TODO el rango visible, p=0 nada, determinismo.
@@ -261,22 +244,22 @@ int main() {
     {
         rnd.percent = 100;
         const scene::CellRange quad{0, 1, 0, 1}; // 2x2 = 4 celdas
-        const auto v = scene::buildFillGeometry(grid, origen, rnd, vacioState, quad, 1);
+        const auto v = scene::buildFillGeometry(grid, origen, rnd, vacioState, quad, 1, 1.0);
         check(v.size() == 4u * 12u, "p=100: las 4 celdas del rango, 12 floats cada una");
     }
     {
         rnd.percent = 1;
         // El estado de clics no interviene en modo random.
         const scene::CellRange celda{3, 3, 2, 2};
-        const auto v = scene::buildFillGeometry(grid, origen, rnd, clicks, celda, 1);
+        const auto v = scene::buildFillGeometry(grid, origen, rnd, clicks, celda, 1, 1.0);
         const bool esperadoCelda = scene::randomFilled(3, 2, kSeed, 1);
         check(v.size() == (esperadoCelda ? 12u : 0u), "p chico: coherente con randomFilled");
     }
     {
         rnd.percent = 50;
         const scene::CellRange zona{0, 49, 0, 39};
-        const auto a = scene::buildFillGeometry(grid, origen, rnd, vacioState, zona, 1);
-        const auto b = scene::buildFillGeometry(grid, origen, rnd, vacioState, zona, 1);
+        const auto a = scene::buildFillGeometry(grid, origen, rnd, vacioState, zona, 1, 1.0);
+        const auto b = scene::buildFillGeometry(grid, origen, rnd, vacioState, zona, 1, 1.0);
         check(a == b, "misma semilla/rango => geometria identica");
         check(a.size() % 12u == 0, "multiple de triangulos completos");
 
@@ -296,8 +279,8 @@ int main() {
         const scene::Grid grande{2000, 2000}; // 4M celdas visibles > tope
         const scene::CellRange enorme{0, 1999, 0, 1999};
         const std::int64_t s = scene::computeFillStride(1.0, enorme, scene::FillMode::Random);
-        const auto v = scene::buildFillGeometry(grande, origen, rnd, vacioState, enorme, s);
-        check(s == 2, "rango sobre el tope: sube el stride (2x2 bloques de 1M)");
+        const auto v = scene::buildFillGeometry(grande, origen, rnd, vacioState, enorme, s, 1.0);
+        check(s == 2, "rango sobre el tope: el presupuesto dobla el stride (4M celdas -> 2)");
         check(!v.empty(), "rango sobre el tope: sigue pintando (no hay niebla a medias)");
         check(v.size() / 12u <= static_cast<std::size_t>(scene::kMaxFillCellsPerUpload),
               "y nunca pasa del presupuesto de la subida");
@@ -306,11 +289,11 @@ int main() {
     {
         scene::FillChoice ninguno;
         ninguno.mode = scene::FillMode::None;
-        check(scene::buildFillGeometry(grid, origen, ninguno, clicks, todo, 1).empty(),
+        check(scene::buildFillGeometry(grid, origen, ninguno, clicks, todo, 1, 1.0).empty(),
               "mode None nunca genera geometria");
     }
 
-    // --- computeFillStride: las dos reglas de la agregacion ---
+    // --- computeFillStride: ceil continuo + doblado por presupuesto ---
     {
         const scene::CellRange chico{0, 99, 0, 49};
         check(scene::computeFillStride(0.2, chico, scene::FillMode::Random) == 1,
@@ -318,11 +301,11 @@ int main() {
         check(scene::computeFillStride(1.0, chico, scene::FillMode::Random) == 1,
               "upx = 1 => stride 1 (la celda ya mide 1 px)");
         check(scene::computeFillStride(1.5, chico, scene::FillMode::Random) == 2,
-              "upx = 1.5 => bloque 2 (niceStep, minimo 1 px)");
-        check(scene::computeFillStride(3.0, chico, scene::FillMode::Random) == 5,
-              "upx = 3 => bloque 5");
-        check(scene::computeFillStride(12.0, chico, scene::FillMode::Random) == 20,
-              "upx = 12 => bloque 20");
+              "upx = 1.5 => ceil 2 ( minimo 1 px en pantalla)");
+        check(scene::computeFillStride(3.0, chico, scene::FillMode::Random) == 3,
+              "upx = 3 => ceil 3 exacto (no niceStep: no seria 5)");
+        check(scene::computeFillStride(12.0, chico, scene::FillMode::Random) == 12,
+              "upx = 12 => ceil 12 (cada punto, 1 px)");
         check(scene::computeFillStride(0.0, chico, scene::FillMode::Random) == 1,
               "upx basura => 1 (defensivo, nunca agrega sin necesidad)");
     }
@@ -331,12 +314,13 @@ int main() {
         const scene::CellRange enorme{0, 1'999'999'999'999LL, 0, 0};
         check(scene::computeFillStride(1.0, enorme, scene::FillMode::Click) == 1,
               "click ignora el presupuesto: solo la regla de pixeles");
-        check(scene::computeFillStride(40.0, enorme, scene::FillMode::Click) == 50,
-              "click con celdas sub-pixel: bloque por pixeles (50 celdas ~ 1.25 px)");
+        check(scene::computeFillStride(40.0, enorme, scene::FillMode::Click) == 40,
+              "click con celdas sub-pixel: ceil(40) = 40 (spacing 1 px)");
     }
     {
         // Presupuesto: franja de 2e12 celdas a upx=1 => stride forzosamente
-        // >= 2e12/2e6 = 1e6 para que las anclas quepan en la subida.
+        // >= 2e12/2e6 = 1e6 para que las anclas quepan en la subida (doblado
+        // puro: potencia de 2 a partir de ceil).
         const scene::CellRange franjaGigante{0, 0, 0, 1'999'999'999'999LL};
         const std::int64_t s =
             scene::computeFillStride(1.0, franjaGigante, scene::FillMode::Random);
@@ -345,75 +329,52 @@ int main() {
         check(scene::computeFillStride(2.0, franjaGigante, scene::FillMode::Random) >= s,
               "stride monotono con el zoom-out");
     }
-
-    // --- Estilo Dots1Px: stride CONTINUO y ancho exacto de 1 px ---
     {
-        const scene::CellRange chico{0, 99, 0, 49};
-        const constexpr auto Dots = scene::FillStyle::Dots1Px;
-        const constexpr auto Mosaic = scene::FillStyle::Mosaic;
-        check(scene::computeFillStride(2.1, chico, scene::FillMode::Random, Dots) == 3,
-              "dots: ceil continuo (2.1 -> 3), no niceStep (seria 5)");
-        check(scene::computeFillStride(7.0, chico, scene::FillMode::Random, Dots) == 7,
-              "dots: ceil(7) = 7 exacto");
-        check(scene::computeFillStride(1.0, chico, scene::FillMode::Random, Dots) == 1,
-              "dots upx=1 -> stride 1 (camino exacto)");
-        check(scene::computeFillStride(0.2, chico, scene::FillMode::Random, Dots) == 1,
-              "dots upx<1 -> stride 1 (celda mayor que un pixel)");
-        check(scene::computeFillStride(7.0, chico, scene::FillMode::Random, Mosaic) == 10,
-              "mosaic conserva niceStep (7 -> 10)");
-        check(scene::computeFillStride(2.1, chico, scene::FillMode::Click, Dots) == 3,
-              "dots + click: misma regla de pixeles");
-        const scene::CellRange enorme{0, 1999, 0, 1999};
-        check(scene::computeFillStride(1.0, enorme, scene::FillMode::Random, Dots) == 2,
-              "dots + presupuesto: dobla el stride continuo (4M celdas -> 2)");
+        // fillQuadWidth: el ancho del punto (fuente unica de verdad, la app lo
+        // usa tambien para decidir re-subidas).
+        check(scene::fillQuadWidth(2.1, 3) == 2.1, "ancho == upx (1 px exactos)");
+        check(scene::fillQuadWidth(0.2, 1) == 1.0,
+              "celda > 1 px: se pinta la celda entera");
+        check(scene::fillQuadWidth(1.0, 1) == 1.0, "upx = 1: celda exacta");
+        check(scene::fillQuadWidth(5.0, 3) == 3.0,
+              "stride de presupuesto > upx: ancho <= stride (nunca solapa)");
     }
     {
-        const constexpr auto Dots = scene::FillStyle::Dots1Px;
-        const constexpr auto Mosaic = scene::FillStyle::Mosaic;
-        check(scene::fillQuadWidth(1.0, 20, Mosaic) == 20.0, "mosaic: ancho == stride (tesela)");
-        check(scene::fillQuadWidth(2.1, 3, Dots) == 2.1, "dots: ancho == upx (1 px exactos)");
-        check(scene::fillQuadWidth(0.2, 1, Dots) == 1.0,
-              "dots con celda > 1 px: se pinta la celda entera");
-        check(scene::fillQuadWidth(5.0, 3, Dots) == 3.0,
-              "dots con stride de presupuesto > upx: ancho <= stride (nunca solapa)");
-    }
-    {
-        scene::FillChoice dots;
-        dots.mode = scene::FillMode::Random;
-        dots.seed = kSeed;
-        dots.percent = 100;
-        dots.style = scene::FillStyle::Dots1Px;
+        scene::FillChoice d;
+        d.mode = scene::FillMode::Random;
+        d.seed = kSeed;
+        d.percent = 100;
         const scene::Grid g12{12, 12};
         const scene::CellRange rango{0, 9, 0, 9}; // anclas 0,3,6,9 (sin clamps de borde)
-        const auto v = scene::buildFillGeometry(g12, origen, dots, vacioState, rango, 3, 2.1);
-        check(v.size() == 16u * 12u, "dots p=100: un quad por ancla");
+        const auto v = scene::buildFillGeometry(g12, origen, d, vacioState, rango, 3, 2.1);
+        check(v.size() == 16u * 12u, "p=100: un quad por ancla");
         bool anchoExacto = true;
         for (std::size_t i = 0; i + 11 < v.size(); i += 12) { // primer triangulo de cada quad
             anchoExacto = anchoExacto && std::fabs((v[i + 4] - v[i]) - 2.1f) < 1e-4;
         }
-        check(anchoExacto, "dots: cada quad mide upx celdas (1 px), no stride");
+        check(anchoExacto, "cada quad mide upx celdas (1 px), no stride");
 
-        // Clic en estilo dots: punto de upx celdas (no bloque de stride).
-        dots.mode = scene::FillMode::Click;
+        // Clic alejado: punto de upx celdas (no bloque de stride).
+        d.mode = scene::FillMode::Click;
         scene::ClickFillState unClic;
         (void)unClic.toggle(3, 2);
-        const auto c = scene::buildFillGeometry(g12, origen, dots, unClic, rango, 5, 2.1);
+        const auto c = scene::buildFillGeometry(g12, origen, d, unClic, rango, 5, 2.1);
         check(c.size() == 12u && std::fabs(c[4] - 5.1f) < 1e-4 && std::fabs(c[5] - 4.1f) < 1e-4,
-              "clic en dots: quad de upx x upx centrado en la celda (3,2)");
+              "clic alejado: quad de upx x upx en la celda (3,2)");
 
-        // Ancho fraccionario junto al borde: se clampa al mundo (grid 9x9, ancla 8).
-        dots.mode = scene::FillMode::Random;
+        // Ancho fraccionario junto al borde: se clampa al mundo (grid 9x9, ancla 6).
+        d.mode = scene::FillMode::Random;
         const scene::Grid g9{9, 9};
         const scene::CellRange rango9{0, 8, 0, 8};
-        const auto e = scene::buildFillGeometry(g9, origen, dots, vacioState, rango9, 3, 2.1);
+        const auto e = scene::buildFillGeometry(g9, origen, d, vacioState, rango9, 3, 2.1);
         bool dentro = true;
         for (const float f : e) {
             dentro = dentro && f <= 9.0f + 1e-5f;
         }
-        check(dentro && !e.empty(), "dots: el ancho fraccionario se clampa al borde de la grid");
+        check(dentro && !e.empty(), "el ancho fraccionario se clampa al borde de la grid");
     }
 
-    // --- Random agregado: bloques, cobertura y anclas ---
+    // --- Random agregado: anclas absolutas, cobertura y ancho ---
     {
         scene::FillChoice r;
         r.mode = scene::FillMode::Random;
@@ -421,8 +382,8 @@ int main() {
         r.percent = 100;
         const scene::Grid g10{10, 10};
         const scene::CellRange todo10{0, 9, 0, 9};
-        const auto v = scene::buildFillGeometry(g10, origen, r, vacioState, todo10, 5);
-        check(v.size() == 4u * 12u, "p=100 stride 5: 4 bloques 2x2 cubren la grid");
+        const auto v = scene::buildFillGeometry(g10, origen, r, vacioState, todo10, 5, 4.5);
+        check(v.size() == 4u * 12u, "p=100 stride 5: 4 anclas 2x2 cubren la grid");
         bool dentro = true;
         for (const float f : v) {
             dentro = dentro && f >= 0.0f && f <= 10.0f;
@@ -435,13 +396,14 @@ int main() {
         r.seed = kSeed;
         r.percent = 100;
         const scene::Grid g10{10, 10};
-        // Franja angosta DENTRO de un bloque grande: el ancla (5,5) esta fuera
-        // de la franja y aun asi se emite: nada de huecos negros al alejar.
+        // Franja angosta DENTRO del área de una ancla lejana: con stride =
+        // ceil(upx) el offset de la ancla <= stride-1 < upx, asi que el punto
+        // SIEMPRE alcanza la vista: nada de huecos negros al alejar.
         const scene::CellRange franja{6, 7, 6, 7};
-        const auto v = scene::buildFillGeometry(g10, origen, r, vacioState, franja, 5);
-        check(v.size() == 12u, "franja dentro de un bloque: se pinta el bloque");
-        check(v[0] == 5.0f && v[1] == 5.0f && v[4] == 10.0f && v[5] == 10.0f,
-              "ancla absoluta (5,5)-(10,10), no dependiente del rango");
+        const auto v = scene::buildFillGeometry(g10, origen, r, vacioState, franja, 5, 4.2);
+        check(v.size() == 12u, "franja dentro de un bloque: se pinta su ancla");
+        check(v[0] == 5.0f && v[1] == 5.0f && std::fabs(v[4] - 9.2f) < 1e-4,
+              "ancla absoluta (5,5) con ancho upx, no dependiente del rango");
     }
     {
         scene::FillChoice r;
@@ -450,7 +412,7 @@ int main() {
         r.percent = 50;
         const scene::Grid g100{100, 100};
         const scene::CellRange todo100{0, 99, 0, 99};
-        const auto v = scene::buildFillGeometry(g100, origen, r, vacioState, todo100, 2);
+        const auto v = scene::buildFillGeometry(g100, origen, r, vacioState, todo100, 2, 1.8);
         std::size_t anclas = 0;
         for (std::int64_t c = 0; c < 100; c += 2) {
             for (std::int64_t f = 0; f < 100; f += 2) {
@@ -475,8 +437,8 @@ int main() {
         };
         const scene::CellRange panA{0, 29, 0, 29};
         const scene::CellRange panB{4, 33, 0, 29};
-        const auto a = scene::buildFillGeometry(g100, origen, r, vacioState, panA, 2);
-        const auto b = scene::buildFillGeometry(g100, origen, r, vacioState, panB, 2);
+        const auto a = scene::buildFillGeometry(g100, origen, r, vacioState, panA, 2, 2.0);
+        const auto b = scene::buildFillGeometry(g100, origen, r, vacioState, panB, 2, 2.0);
         const bool anclaRellena = scene::randomFilled(4, 0, kSeed, 50);
         check(contieneBloque(a, 4, 0, 2) == anclaRellena &&
                   contieneBloque(b, 4, 0, 2) == anclaRellena,

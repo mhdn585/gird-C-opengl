@@ -239,15 +239,14 @@ void Application::refreshFillGeometry() {
     // Tamano del bloque de relleno en celdas para este zoom/rango. El relleno
     // ya NO se apaga cuando la celda mide menos de 1 px: se agrega (cada bloque
     // representa stride^2 celdas cuya ancla esta rellena), de modo que ninguna
-    // zona pintada desaparece al alejar ni con cuadrículas enormes. Ver
-    // scene::computeFillStride para las dos reglas (pixel minimo / presupuesto).
-    // El estilo elegido en el menu (FillStyle) decide COMO se agrega: mosaico
-    // teselado (barato, umbrales niceStep) o punto de 1 px exacto (stride
-    // continuo: la geometria se re-sube casi en cada paso de zoom).
+    // zona pintada desaparece al alejar ni con cuadrículas enormes. Metodo
+    // definitivo: stride continuo ceil(upx) y quad de exactamente 1 px
+    // (scene::computeFillStride / scene::fillQuadWidth). Consecuencia por
+    // diseno: en zona sub-pixel la geometria se re-sube casi cada paso de zoom
+    // (en reposo sigue sin tocarse nada).
     const std::int64_t stride =
-        scene::computeFillStride(camera_.unitsPerPixel(), padded, fill_.mode, fill_.style);
-    const double quadWidth =
-        scene::fillQuadWidth(camera_.unitsPerPixel(), stride, fill_.style);
+        scene::computeFillStride(camera_.unitsPerPixel(), padded, fill_.mode);
+    const double quadWidth = scene::fillQuadWidth(camera_.unitsPerPixel(), stride);
     if (!fillDirty_ && stride == fillStride_ && quadWidth == fillQuadW_ && covered) {
         return; // la ultima subida sigue cubriendo lo que se ve con el mismo paso
     }
@@ -284,11 +283,9 @@ void Application::updateTitle() {
         title += std::format(" — relleno: {} %", fill_.percent);
     }
     if (fill_.mode != scene::FillMode::None) {
-        // Deja ver COMO se agrega el relleno al alejar (estilo elegido en el menu).
-        if (fill_.style == scene::FillStyle::Dots1Px) {
+        // Deja ver cuando el relleno esta agregado (celda < 1 px en pantalla).
+        if (fillStride_ > 1) {
             title += " — (1px)";
-        } else if (fillStride_ > 1) {
-            title += std::format(" — (bloque {})", fillStride_);
         }
     }
     glfwSetWindowTitle(window_.get(), title.c_str());

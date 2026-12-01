@@ -15,44 +15,24 @@ namespace scene {
 /// Como se rellenan (o no) las celdas de la cuadrícula durante una sesión.
 ///
 /// Se decide en el menu, ANTES de crear la ventana, y no cambia mientras la
-/// sesion dura. El relleno se dibuja con DOS TRIANGULOS por celda: la primitiva
-/// GL_QUADS ya no existe en el core profile 3.3, pero (v0,v1,v2 + v0,v2,v3) con
-/// orden circular coherente es exactamente el mismo quad relleno.
+/// sesion dura. El relleno se dibuja con DOS TRIANGULOS por celda (o por
+/// bloque agregado): la primitiva GL_QUADS ya no existe en el core profile
+/// 3.3, pero (v0,v1,v2 + v0,v2,v3) con orden circular coherente es exactamente
+/// el mismo quad relleno. Al alejar hasta que la celda mide menos de un píxel,
+/// la primitiva se agrega en bloques de `computeFillStride` con un píxel
+/// EXACTO de tamano en pantalla: ver el comentario de esa funcion.
 enum class FillMode {
     None,   ///< Sin relleno: la cuadrícula se ve igual que siempre.
     Click,  ///< El usuario pinta/despinta celdas con el boton derecho.
     Random, ///< Cada celda, con probabilidad percent/100, sale rellena (hash).
 };
 
-/// Como se escoge la primitiva de relleno cuando la celda mide menos de un
-/// píxel en pantalla (estilo de resolución, elegido en el menú).
-enum class FillStyle {
-    /// Mosaico teselado (por defecto): stride cuantizado con niceStep y cada
-    /// bloque dibujado de stride x stride celdas. Los bloques encajan sin
-    /// huecos ni solapes: la densidad en pantalla es exacta y la geometría
-    /// solo cambia en umbrales (pocas re-subidas). Contrapartida: un bloque
-    /// puede medir hasta ~2.5 px.
-    Mosaic,
-    /// Punto de 1 px: stride = ceil(upx) CONTINUO y cada bloque dibujado con
-    /// ancho = upx celdas (exactamente 1 px en pantalla). Contrapartidas: el
-    /// ceil cambia casi en cada paso de zoom -> re-construccion y re-subida
-    /// casi por clic de rueda, el patron "hierve" (las anclas se relanzan) y
-    /// queda desalineado de la jerarquia x5/x25 de las lineas.
-    Dots1Px,
-};
-
 /// Elección completa del usuario en el menú (método + parámetros).
 struct FillChoice {
     FillMode mode = FillMode::None;
-    int percent = 0;                 ///< Solo para Random: 1..100.
-    std::uint64_t seed = 0;          ///< Solo para Random: semilla de la sesión.
-    FillStyle style = FillStyle::Mosaic; ///< Solo con relleno: resolución al alejar.
+    int percent = 0;        ///< Solo para Random: 1..100.
+    std::uint64_t seed = 0; ///< Solo para Random: semilla de la sesión.
 };
-
-/// Nombre legible del estilo de relleno, para mensajes del menú.
-constexpr std::string_view fillStyleDisplayName(FillStyle style) noexcept {
-    return style == FillStyle::Dots1Px ? "punto 1px" : "mosaico";
-}
 
 /// Nombre legible del modo, para mensajes del menú y de la ventana.
 constexpr std::string_view fillDisplayName(FillMode mode) noexcept {
@@ -128,50 +108,50 @@ struct CellRange {
 /// rango visible no cabe en kMaxFillCellsPerUpload, las celdas se AGREGAN en
 /// bloques `stride x stride` cuya celda ancla está rellena. Las anclas son
 /// múltiplos ABSOLUTOS del stride: el patrón no cambia al hacer pan, solo
-/// cuando cambia el stride (misma filosofía que el paso LOD de las líneas).
-/// La densidad visual del patrón se conserva: las anclas son un muestreo de
-/// los mismos dados de `randomFilled`.
+/// cuando cambia el stride. La densidad visual del patrón se conserva: las
+/// anclas son un muestreo de los mismos dados de `randomFilled`.
 ///  - Click: solo la regla de píxeles manda (el coste es O(número de clics),
 ///    el presupuesto de vértices nunca lo limita).
-///  - Random: regla de píxeles + subir el stride hasta que los bloques quepan
-///    en kMaxFillCellsPerUpload. La comprobación es por división (un producto
-///    de dimensiones desbordaría int64 a escala 2e12).
+///  - Random: regla de píxeles + subir el stride (doblándolo) hasta que los
+///    bloques quepan en kMaxFillCellsPerUpload. La comprobación es por división
+///    (un producto de dimensiones desbordaría int64 a escala 2e12).
 ///
-/// Con FillStyle::Dots1Px la cuantización es CONTINUA (ceil(upx), o doblado
-/// puro si el presupuesto obliga) en vez de niceStep: el stride puede cambiar
-/// en casi cada paso de zoom, y ese es el coste aceptado del punto exacto.
-[[nodiscard]] std::int64_t computeFillStride(double unitsPerPixel,
-                                             const CellRange& visible,
-                                             FillMode mode,
-                                             FillStyle style = FillStyle::Mosaic) noexcept;
+/// La cuantización es CONTINUA: stride = ceil(upx), en vez del niceStep que
+/// usan las líneas. Es el método definitivo del relleno: a cambio del punto
+/// exacto, el stride (y por tanto la geometría) puede cambiar en casi cada
+/// paso de zoom y el patrón "hierve" (las anclas se relanzan al pasar de
+/// entero). No sustituir por niceStep "para ahorrar re-subidas": la
+/// reconstrucción por paso de zoom es el coste aceptado del diseño.
+[[nodiscard]] std::int64_t computeFillStride(double unitsPerPixel, const CellRange& visible,
+                                             FillMode mode) noexcept;
 
-/// Ancho en celdas de cada quad de relleno según el estilo:
-///  - Mosaic: stride (mosaico teselado: ancho == separación entre anclas).
-///  - Dots1Px: min(stride, max(upx, 1)): exactamente 1 px al alejar; con celda
-///    >= 1 px se dibuja la celda entera (stride 1), y si el presupuesto subió
-///    el stride por encima de upx el punto no se solapa (ancho <= stride).
-[[nodiscard]] double fillQuadWidth(double unitsPerPixel, std::int64_t stride,
-                                   FillStyle style) noexcept;
+/// Ancho en celdas de cada quad de relleno: min(stride, max(upx, 1)).
+///  - upx <= 1 (celda >= 1 px): 1 celda entera, el camino exacto.
+///  - upx > 1: exactamente upx celdas == exactamente 1 px en pantalla.
+///  - stride doblado por presupuesto: el ancho se topa en stride para que los
+///    puntos nunca se solapen (en ese régimen raro quedan separados >1 px y la
+///    densidad baja levemente: aceptado).
+[[nodiscard]] double fillQuadWidth(double unitsPerPixel, std::int64_t stride) noexcept;
 
 /// Triángulos de relleno (x0,y0,x1,y1,x2,y2,...) RELATIVOS a `origin`; cada
 /// celda o bloque relleno son DOS triángulos CCW (v0=(col,fila),
 /// v1=(col+ancho,fila), v2=(col+ancho,fila+alto), v3=(col,fila+alto)), con el
-/// rectángulo clampeado al borde inferior-derecho de la grid. El ancho viene de
-/// `fillQuadWidth` (el estilo Dots1Px necesita `unitsPerPixel`; Mosaic lo
-/// ignora):
+/// rectángulo clampeado al borde inferior-derecho de la grid. El ancho sale de
+/// `fillQuadWidth` (de ahí el parámetro `unitsPerPixel`):
 ///  - Click: recorre SOLO las celdas marcadas, descartando las del rango
-///    visible (barato: el número de clics). Cada una se dibuja con el ancho del
-///    estilo para que un clic nunca desaparezca al alejar.
+///    visible (barato: el número de clics). Cada una con el ancho de 1 px para
+///    que un clic nunca desaparezca al alejar.
 ///  - Random: recorre las ANCLAS cuyos bloques tocan el rango visible (el
 ///    ancla de una celda visible puede quedar fuera del rango por la
-///    izquierda/arriba y también se emite: todo píxel de la vista queda
-///    cubierto). Coste O(celdas / stride^2) <= kMaxFillCellsPerUpload.
+///    izquierda/arriba y también se emite: con stride = ceil(upx) el punto de
+///    la ancla siempre alcanza la vista, offset <= stride-1 < upx).
+///    Coste O(celdas / stride^2) <= kMaxFillCellsPerUpload.
 [[nodiscard]] std::vector<float> buildFillGeometry(const Grid& grid, const Origin& origin,
                                                    const FillChoice& choice,
                                                    const ClickFillState& clicks,
                                                    const CellRange& visible,
                                                    std::int64_t stride,
-                                                   double unitsPerPixel = 1.0);
+                                                   double unitsPerPixel);
 
 /// Tope de bloques que caben en una sola subida de relleno (protege la
 /// memoria del VBO y el índice GLsizei). Con stride 1, cada bloque equivale a
