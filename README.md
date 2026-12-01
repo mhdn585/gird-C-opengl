@@ -49,10 +49,10 @@ rueda.
     celda y semilla de sesión — funciona hasta 2e12 celdas sin almacenar nada).
   - El relleno es blanco semitransparente (alfa 0.45) y se dibuja **antes** que
     las líneas, que quedan siempre visibles encima.
-  - **Resolución al alejar** (ambos métodos): *mosaico* (por defecto, bloques
-    teselados `niceStep`, reconstrucciones solo en umbrales) o *punto 1px*
-    (cada primitiva mide exactamente 1 px por mucho zoom-out; stride continuo
-    `ceil(upp)` y re-construcción casi cada paso de zoom). Ver `scene::FillStyle`.
+  - **Resolución al alejar**: cada celda rellena se dibuja con exactamente 1 px
+    en pantalla por mucho zoom-out que se haga (stride continuo `ceil(upp)`,
+    `scene::computeFillStride`/`fillQuadWidth`); la geometría se reconstruye
+    casi en cada paso de zoom — es el coste aceptado del método.
 - **Ctrl+C**: cierra la ventana y vuelve al menú de la terminal (re-pregunta
   dimensiones y modo). Funciona tanto con la terminal enfocada (señal SIGINT)
   como con la ventana enfocada (tecla).
@@ -61,8 +61,8 @@ rueda.
 - Ventana redimensionable manteniendo la proporción (proyección ortográfica).
 - El título de la ventana indica el modo y, con LOD, el paso actual:
   `— LOD: on — paso: 5` o `— LOD: off`; con relleno, añade
-  `— relleno: clic (N)` o `— relleno: 30 %`, y cómo se está agregando:
-  `— (bloque 5)` (mosaico) o `— (1px)` (punto exacto).
+  `— relleno: clic (N)` o `— relleno: 30 %`, y `— (1px)` cuando la celda es
+  ya sub-píxel y el relleno está agregado.
 
 ## Límites de celdas
 
@@ -117,15 +117,8 @@ Introduce las dimensiones de la cuadrícula ('q' para salir):
     que indiques (un numero del 1 al 100, interpretado como %).
   Método de relleno? [1/2] (q sale): 2
   Porcentaje de celdas a rellenar [1-100] (q sale): 30
-¿Resolución del relleno al alejar? (se elige antes de abrir la ventana):
-  - (1) Mosaico (por defecto): bloques teselados de 1 a 2.5 px;
-    la geometria apenas se reconstruye al hacer zoom.
-  - (2) Punto 1px: cada celda/bloque mide exactamente 1 px por
-    mucho zoom out que se haga; la geometria se reconstruye
-    practicamente en cada paso de zoom.
-  Resolución del relleno? [1/2] (q sale): 1
 
-Abriendo ventana: 5 filas x 8 columnas, modo adaptativo (LOD), relleno aleatorio (30 %), resolucion mosaico...
+Abriendo ventana: 5 filas x 8 columnas, modo adaptativo (LOD), relleno aleatorio (30 %)...
 ```
 
 Con la ventana abierta:
@@ -240,17 +233,22 @@ esquinas en orden circular—, que es topológicamente el mismo quad.
 - **Método 1 (clic)**: el botón derecho traduce pantalla→mundo con
   `Camera2D::screenToWorld`, hace `floor` para obtener `(col, fila)` y llama a
   `ClickFillState::toggle` (pintar/despintar). Coste O(clics). Al alejar hasta
-  que la celda mide menos de 1 px, cada clic se dibuja como un bloque de
-  `stride` celdas: un clic nunca desaparece por zoom.
+  que la celda mide menos de 1 px, cada clic se dibuja como un punto de 1 px
+  (`ceil(upp)` celdas de separación, `upp` de ancho): un clic nunca desaparece
+  por zoom.
 - **Método 2 (aleatorio)**: sin estado — `randomFilled(col, fila, semilla, %)` es
   un hash `splitmix64` sobre la coordenada: O(1) memoria, estable al hacer pan y
   válido hasta 2e12 celdas. Solo se materializan (culling) las celdas del rango
-  visible. Cuando la celda mide menos de 1 px o el rango no cabe en el presupuesto
-  de vértices (`kMaxFillCellsPerUpload`), el patrón se dibuja **agregado en
-  bloques** `stride × stride` (anclas en múltiplos absolutos del stride, decisión
-  heredada de su celda ancla): la densidad se conserva y **ninguna zona rellena
-  desaparece jamás** por alejar la cámara o por tamaño de la cuadrícula (la regla
-  antigua —no pintar bajo 1 px— dejaba la vista en negro: era un error de diseño).
+  visible. Cuando la celda mide menos de 1 px (o el rango no cabe en el
+  presupuesto `kMaxFillCellsPerUpload`), el patrón se dibuja **agregado por
+  anclas**: stride continuo `ceil(upp)` en múltiplos absolutos de celda y cada
+  quad con ancho exacto `upp` celdas —**cada primitiva mide 1 px en pantalla a
+  cualquier zoom-out**, la densidad se conserva (las anclas son los mismos
+  dados muestreados) y **ninguna zona rellena desaparece jamás** (la regla
+  antigua —no pintar bajo 1 px— dejaba la vista en negro: era un error de
+  diseño). Coste asumido: el `ceil` cambia casi en cada paso de zoom, así que
+  la geometría se re-construye y re-sube con cada clic de rueda mientras la
+  celda sea sub-píxel (en reposo no se toca nada).
 - Los vértices del relleno, igual que las líneas, son `float` **relativos al
   origen de rebasing**; al re-basear se re-sube también el relleno.
 

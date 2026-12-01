@@ -67,21 +67,18 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
 - Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per
   cell/block**, not `GL_QUADS` — that primitive was removed from core profile 3.3,
   do not "fix" it back. The fill pass draws before the lines (white, `kFillAlpha`
-  blend) so lines stay on top. **Aggregation replaces the old sub-pixel fog rule**:
-  filled zones must NEVER vanish due to zoom-out or grid size — when cells are
-  sub-pixel or the visible range exceeds `kMaxFillCellsPerUpload`,
-  `computeFillStride` grows a `stride` (niceStep-quantized, so it is stable under
-  pan like the LOD step) and blocks inherit the decision of their absolute-multiple
-  anchor cell (`splitmix64` hash — never materialize state for the whole grid).
-  The old `kMaxUppForRandomFill` gate that returned empty geometry is a design
-  bug, do not reintroduce it.
-  - Fill style (`scene::FillStyle`, chosen in the menu): `Mosaic` (default) tiles
-    quads of exactly `stride` cells; `Dots1Px` uses a CONTINUOUS stride
-    (`ceil(upp)`, doubled if the budget demands) and fractional width
-    `min(stride, max(upp, 1))` cells so each primitive is exactly 1 screen pixel
-    at any zoom-out — accepted costs: re-upload on almost every zoom step and
-    pattern re-roll. `fillQuadWidth` is the single source of truth for the width,
-    and the app's rebuild check compares BOTH `fillStride_` and `fillQuadW_`.
+  blend) so lines stay on top. **The definitive aggregation method is the 1-px
+  dot**: filled zones must NEVER vanish due to zoom-out or grid size.
+  `computeFillStride` uses a CONTINUOUS `stride = ceil(upp)` (doubled only if the
+  anchors would exceed `kMaxFillCellsPerUpload`, checked by division) and
+  `fillQuadWidth = min(stride, max(upp, 1))` cells, so every primitive is
+  exactly 1 screen pixel at any zoom-out; blocks inherit the decision of their
+  absolute-multiple anchor cell (`splitmix64` hash — never materialize state for
+  the whole grid). Consequences by design, not bugs: the fill geometry re-uploads
+  on almost every zoom step while cells are sub-pixel (at rest nothing is
+  touched), and the anchor pattern re-rolls across integer changes. Do NOT
+  reintroduce `niceStep` quantization, the old `kMaxUppForRandomFill` empty-geometry
+  gate, or a second "mosaic" style — the menu no longer asks.
 
 ## Runtime gotchas
 
