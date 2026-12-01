@@ -53,6 +53,17 @@ enum class FillMethodAnswer {
 /// Traduce '1'/'2' del menú de relleno. Pura y testeable.
 [[nodiscard]] FillMethodAnswer parseFillMethod(std::string_view text) noexcept;
 
+/// Resultado de interpretar la elección del estilo de resolución del relleno.
+enum class FillStyleAnswer {
+    Quit,
+    Invalid,
+    Mosaic, ///< Opción 1 (por defecto): bloques teselados niceStep.
+    Dots,   ///< Opción 2: punto de 1 px exacto (stride continuo).
+};
+
+/// Traduce '1'/'2' de la pregunta de resolución. Pura y testeable.
+[[nodiscard]] FillStyleAnswer parseFillStyle(std::string_view text) noexcept;
+
 /// Pide y valida en la terminal el alto, el ancho y el modo de la cuadrícula.
 ///
 /// Re-pregunta ante entradas inválidas. Devuelve std::nullopt cuando el
@@ -72,11 +83,12 @@ public:
     /// crear la ventana; nullopt = salir del programa.
     std::optional<scene::LodMode> readLodMode();
 
-    /// Pide si se desean rellenar celdas y con qué método (1: clic derecho,
-    /// 2: aleatorio con porcentaje 1-100). Se responde ANTES de crear la
-    /// ventana. Devuelve FillChoice con mode=None si el usuario dice 'n', y
-    /// la semilla aleatoria de la sesión cuando usa el método 2.
-    /// nullopt = salir del programa ('q', EOF o señal).
+    /// Pide si se desean rellenar celdas, con qué método (1: clic derecho,
+    /// 2: aleatorio con porcentaje 1-100) y con qué resolución al alejar
+    /// (1: mosaico de bloques, por defecto; 2: punto de 1 px). Se responde
+    /// ANTES de crear la ventana. Devuelve FillChoice con mode=None si el
+    /// usuario dice 'n', y la semilla aleatoria de la sesión cuando usa el
+    /// método 2. nullopt = salir del programa ('q', EOF o señal).
     std::optional<scene::FillChoice> readFillChoice();
 
     [[nodiscard]] static bool acceptable(std::int64_t value) noexcept;

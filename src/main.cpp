@@ -80,6 +80,9 @@ int main() {
                 if (fill->mode == scene::FillMode::Random) {
                     std::cout << " (" << fill->percent << " %)";
                 }
+                if (fill->mode != scene::FillMode::None) {
+                    std::cout << ", resolución " << scene::fillStyleDisplayName(fill->style);
+                }
                 std::cout << "...\n";
 
                 app::Application application{grid, *mode, *fill};

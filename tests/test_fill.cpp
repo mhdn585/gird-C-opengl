@@ -46,6 +46,15 @@ void checkMethod(std::string_view text, cli::FillMethodAnswer expected, const ch
     }
 }
 
+void checkStyle(std::string_view text, cli::FillStyleAnswer expected, const char* what,
+                std::source_location loc = std::source_location::current()) {
+    assertSites.insert(loc.line());
+    if (cli::parseFillStyle(text) != expected) {
+        ++failures;
+        std::printf("FALLO: parseFillStyle(\"%s\") != %s\n", std::string(text).c_str(), what);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -71,6 +80,15 @@ int main() {
     checkMethod("3", cli::FillMethodAnswer::Invalid, "'3' no es un metodo");
     checkMethod("clic", cli::FillMethodAnswer::Invalid, "texto no: solo 1/2");
     checkMethod("", cli::FillMethodAnswer::Invalid, "vacio re-pregunta");
+
+    // --- parseFillStyle: 1/2 (resolucion al alejar) ---
+    checkStyle("1", cli::FillStyleAnswer::Mosaic, "'1' mosaico (por defecto)");
+    checkStyle(" 2", cli::FillStyleAnswer::Dots, "'2' punto 1px");
+    checkStyle("q", cli::FillStyleAnswer::Quit, "'q' sale");
+    checkStyle("SALIR", cli::FillStyleAnswer::Quit, "'SALIR' sale");
+    checkStyle("3", cli::FillStyleAnswer::Invalid, "'3' no es una resolucion");
+    checkStyle("mosaico", cli::FillStyleAnswer::Invalid, "texto no: solo 1/2");
+    checkStyle("", cli::FillStyleAnswer::Invalid, "vacio re-pregunta");
 
     // --- porcentaje aceptable: 1..100 ---
     check(MenuInput::acceptablePercent(1), "1 es aceptable");
@@ -326,6 +344,73 @@ int main() {
         // Monotonia: alejarse nunca baja el stride.
         check(scene::computeFillStride(2.0, franjaGigante, scene::FillMode::Random) >= s,
               "stride monotono con el zoom-out");
+    }
+
+    // --- Estilo Dots1Px: stride CONTINUO y ancho exacto de 1 px ---
+    {
+        const scene::CellRange chico{0, 99, 0, 49};
+        const constexpr auto Dots = scene::FillStyle::Dots1Px;
+        const constexpr auto Mosaic = scene::FillStyle::Mosaic;
+        check(scene::computeFillStride(2.1, chico, scene::FillMode::Random, Dots) == 3,
+              "dots: ceil continuo (2.1 -> 3), no niceStep (seria 5)");
+        check(scene::computeFillStride(7.0, chico, scene::FillMode::Random, Dots) == 7,
+              "dots: ceil(7) = 7 exacto");
+        check(scene::computeFillStride(1.0, chico, scene::FillMode::Random, Dots) == 1,
+              "dots upx=1 -> stride 1 (camino exacto)");
+        check(scene::computeFillStride(0.2, chico, scene::FillMode::Random, Dots) == 1,
+              "dots upx<1 -> stride 1 (celda mayor que un pixel)");
+        check(scene::computeFillStride(7.0, chico, scene::FillMode::Random, Mosaic) == 10,
+              "mosaic conserva niceStep (7 -> 10)");
+        check(scene::computeFillStride(2.1, chico, scene::FillMode::Click, Dots) == 3,
+              "dots + click: misma regla de pixeles");
+        const scene::CellRange enorme{0, 1999, 0, 1999};
+        check(scene::computeFillStride(1.0, enorme, scene::FillMode::Random, Dots) == 2,
+              "dots + presupuesto: dobla el stride continuo (4M celdas -> 2)");
+    }
+    {
+        const constexpr auto Dots = scene::FillStyle::Dots1Px;
+        const constexpr auto Mosaic = scene::FillStyle::Mosaic;
+        check(scene::fillQuadWidth(1.0, 20, Mosaic) == 20.0, "mosaic: ancho == stride (tesela)");
+        check(scene::fillQuadWidth(2.1, 3, Dots) == 2.1, "dots: ancho == upx (1 px exactos)");
+        check(scene::fillQuadWidth(0.2, 1, Dots) == 1.0,
+              "dots con celda > 1 px: se pinta la celda entera");
+        check(scene::fillQuadWidth(5.0, 3, Dots) == 3.0,
+              "dots con stride de presupuesto > upx: ancho <= stride (nunca solapa)");
+    }
+    {
+        scene::FillChoice dots;
+        dots.mode = scene::FillMode::Random;
+        dots.seed = kSeed;
+        dots.percent = 100;
+        dots.style = scene::FillStyle::Dots1Px;
+        const scene::Grid g12{12, 12};
+        const scene::CellRange rango{0, 9, 0, 9}; // anclas 0,3,6,9 (sin clamps de borde)
+        const auto v = scene::buildFillGeometry(g12, origen, dots, vacioState, rango, 3, 2.1);
+        check(v.size() == 16u * 12u, "dots p=100: un quad por ancla");
+        bool anchoExacto = true;
+        for (std::size_t i = 0; i + 11 < v.size(); i += 12) { // primer triangulo de cada quad
+            anchoExacto = anchoExacto && std::fabs((v[i + 4] - v[i]) - 2.1f) < 1e-4;
+        }
+        check(anchoExacto, "dots: cada quad mide upx celdas (1 px), no stride");
+
+        // Clic en estilo dots: punto de upx celdas (no bloque de stride).
+        dots.mode = scene::FillMode::Click;
+        scene::ClickFillState unClic;
+        (void)unClic.toggle(3, 2);
+        const auto c = scene::buildFillGeometry(g12, origen, dots, unClic, rango, 5, 2.1);
+        check(c.size() == 12u && std::fabs(c[4] - 5.1f) < 1e-4 && std::fabs(c[5] - 4.1f) < 1e-4,
+              "clic en dots: quad de upx x upx centrado en la celda (3,2)");
+
+        // Ancho fraccionario junto al borde: se clampa al mundo (grid 9x9, ancla 8).
+        dots.mode = scene::FillMode::Random;
+        const scene::Grid g9{9, 9};
+        const scene::CellRange rango9{0, 8, 0, 8};
+        const auto e = scene::buildFillGeometry(g9, origen, dots, vacioState, rango9, 3, 2.1);
+        bool dentro = true;
+        for (const float f : e) {
+            dentro = dentro && f <= 9.0f + 1e-5f;
+        }
+        check(dentro && !e.empty(), "dots: el ancho fraccionario se clampa al borde de la grid");
     }
 
     // --- Random agregado: bloques, cobertura y anclas ---

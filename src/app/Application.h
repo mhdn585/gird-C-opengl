@@ -36,7 +36,8 @@ namespace app {
 /// hasta que la celda mide menos de un píxel (o cuando el rango no cabe en el
 /// buffer), el relleno se dibuja AGREGADO en bloques de `fillStride_` celdas
 /// (ver scene::computeFillStride): nunca desaparece por zoom ni por tamaño de
-/// la cuadrícula.
+/// la cuadrícula. El estilo del menú decide cómo: mosaico teselado (default) o
+/// punto de 1 px exacto con reconstrucción continua (scene::FillStyle).
 ///
 /// `run()` es bloqueante: retorna al cerrarse la ventana con el motivo de
 /// salida, que decide si el programa vuelve al menú o termina.
@@ -116,6 +117,8 @@ private:
     bool fillDirty_ = true;       // true => hay que re-subir el buffer de relleno
     bool fillRangeValid_ = false; // false hasta la primera subida de relleno
     std::int64_t fillStride_ = -1; // stride usado en la última subida (-1 = nada subido)
+    double fillQuadW_ = -1.0;      // ancho de quad de la última subida (estilo Dots
+                                   // depende de upx: cambia con cada paso de zoom)
     scene::CellRange fillRange_{};  // rango cubierto por el ultimo upload
     bool dragging_ = false;
     double cursorX_ = 0.0;

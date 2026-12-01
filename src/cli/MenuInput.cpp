@@ -117,6 +117,20 @@ FillMethodAnswer parseFillMethod(std::string_view text) noexcept {
     return FillMethodAnswer::Invalid;
 }
 
+FillStyleAnswer parseFillStyle(std::string_view text) noexcept {
+    const std::string_view value = trimmed(text);
+    if (isQuitWord(value)) {
+        return FillStyleAnswer::Quit;
+    }
+    if (value == "1") {
+        return FillStyleAnswer::Mosaic;
+    }
+    if (value == "2") {
+        return FillStyleAnswer::Dots;
+    }
+    return FillStyleAnswer::Invalid;
+}
+
 bool MenuInput::acceptablePercent(std::int64_t value) noexcept {
     return value >= scene::kMinFillPercent && value <= scene::kMaxFillPercent;
 }
@@ -258,8 +272,8 @@ std::optional<scene::FillChoice> MenuInput::readFillChoice() {
                  "    que indiques (un numero del 1 al 100, interpretado como %).\n";
 
     scene::FillChoice choice{};
-    bool choseRandom = false;
-    while (!choseRandom) {
+    bool elegido = false;
+    while (!elegido) {
         std::cout << "  Método de relleno? [1/2] (q sale): " << std::flush;
 
         std::string line;
@@ -271,10 +285,11 @@ std::optional<scene::FillChoice> MenuInput::readFillChoice() {
         switch (parseFillMethod(line)) {
         case FillMethodAnswer::Click:
             choice.mode = scene::FillMode::Click;
-            return choice;
+            elegido = true;
+            break;
         case FillMethodAnswer::Random:
             choice.mode = scene::FillMode::Random;
-            choseRandom = true;
+            elegido = true;
             break;
         case FillMethodAnswer::Quit:
             return std::nullopt;
@@ -285,9 +300,54 @@ std::optional<scene::FillChoice> MenuInput::readFillChoice() {
     }
 
     // 3) Metodo aleatorio: porcentaje 1..100 (probabilidad independiente por celda).
+    if (choice.mode == scene::FillMode::Random) {
+        while (true) {
+            std::cout << "  Porcentaje de celdas a rellenar [" << scene::kMinFillPercent << "-"
+                      << scene::kMaxFillPercent << "] (q sale): " << std::flush;
+
+            std::string line;
+            if (!std::getline(std::cin, line)) {
+                std::cout << "\n";
+                return std::nullopt;
+            }
+
+            const std::string_view value = trimmed(line);
+            if (value.empty()) {
+                continue;
+            }
+            if (isQuitWord(value)) {
+                return std::nullopt;
+            }
+
+            const auto parsed = parseInteger(value);
+            if (!parsed) {
+                std::cout << "  Error: '" << value << "' no es un entero válido.\n";
+                continue;
+            }
+            if (!acceptablePercent(*parsed)) {
+                std::cout << "  Error: el porcentaje debe estar entre " << scene::kMinFillPercent
+                          << " y " << scene::kMaxFillPercent << ".\n";
+                continue;
+            }
+
+            choice.percent = static_cast<int>(*parsed);
+            choice.seed = scene::makeFillSeed();
+            break;
+        }
+    }
+
+    // 4) Resolucion del relleno al alejar (ambos metodos): mosaico teselado por
+    // defecto, o punto de 1 px exacto con stride continuo (mas fiel de tamano,
+    // mas caro: re-construye casi cada paso de zoom).
+    std::cout << "¿Resolución del relleno al alejar? (se elige antes de abrir la ventana):\n"
+                 "  - (1) Mosaico (por defecto): bloques teselados de 1 a 2.5 px;\n"
+                 "    la geometria apenas se reconstruye al hacer zoom.\n"
+                 "  - (2) Punto 1px: cada celda/bloque mide exactamente 1 px por\n"
+                 "    mucho zoom out que se haga; la geometria se reconstruye\n"
+                 "    practicamente en cada paso de zoom.\n";
+
     while (true) {
-        std::cout << "  Porcentaje de celdas a rellenar [" << scene::kMinFillPercent << "-"
-                  << scene::kMaxFillPercent << "] (q sale): " << std::flush;
+        std::cout << "  Resolución del relleno? [1/2] (q sale): " << std::flush;
 
         std::string line;
         if (!std::getline(std::cin, line)) {
@@ -295,28 +355,19 @@ std::optional<scene::FillChoice> MenuInput::readFillChoice() {
             return std::nullopt;
         }
 
-        const std::string_view value = trimmed(line);
-        if (value.empty()) {
-            continue;
-        }
-        if (isQuitWord(value)) {
+        switch (parseFillStyle(line)) {
+        case FillStyleAnswer::Mosaic:
+            choice.style = scene::FillStyle::Mosaic;
+            return choice;
+        case FillStyleAnswer::Dots:
+            choice.style = scene::FillStyle::Dots1Px;
+            return choice;
+        case FillStyleAnswer::Quit:
             return std::nullopt;
+        case FillStyleAnswer::Invalid:
+            std::cout << "  Error: responde '1' (mosaico) o '2' (punto 1px).\n";
+            break;
         }
-
-        const auto parsed = parseInteger(value);
-        if (!parsed) {
-            std::cout << "  Error: '" << value << "' no es un entero válido.\n";
-            continue;
-        }
-        if (!acceptablePercent(*parsed)) {
-            std::cout << "  Error: el porcentaje debe estar entre " << scene::kMinFillPercent
-                      << " y " << scene::kMaxFillPercent << ".\n";
-            continue;
-        }
-
-        choice.percent = static_cast<int>(*parsed);
-        choice.seed = scene::makeFillSeed();
-        return choice;
     }
 }
 

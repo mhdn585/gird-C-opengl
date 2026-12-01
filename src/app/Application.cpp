@@ -241,18 +241,24 @@ void Application::refreshFillGeometry() {
     // representa stride^2 celdas cuya ancla esta rellena), de modo que ninguna
     // zona pintada desaparece al alejar ni con cuadrículas enormes. Ver
     // scene::computeFillStride para las dos reglas (pixel minimo / presupuesto).
+    // El estilo elegido en el menu (FillStyle) decide COMO se agrega: mosaico
+    // teselado (barato, umbrales niceStep) o punto de 1 px exacto (stride
+    // continuo: la geometria se re-sube casi en cada paso de zoom).
     const std::int64_t stride =
-        scene::computeFillStride(camera_.unitsPerPixel(), padded, fill_.mode);
-    if (!fillDirty_ && stride == fillStride_ && covered) {
+        scene::computeFillStride(camera_.unitsPerPixel(), padded, fill_.mode, fill_.style);
+    const double quadWidth =
+        scene::fillQuadWidth(camera_.unitsPerPixel(), stride, fill_.style);
+    if (!fillDirty_ && stride == fillStride_ && quadWidth == fillQuadW_ && covered) {
         return; // la ultima subida sigue cubriendo lo que se ve con el mismo paso
     }
 
-    const std::vector<float> triangles =
-        scene::buildFillGeometry(grid_, origin_, fill_, clicks_, padded, stride);
+    const std::vector<float> triangles = scene::buildFillGeometry(
+        grid_, origin_, fill_, clicks_, padded, stride, camera_.unitsPerPixel());
     renderer_.uploadFill(triangles);
     fillRange_ = padded;
     fillRangeValid_ = true;
     fillStride_ = stride;
+    fillQuadW_ = quadWidth;
     fillDirty_ = false;
     dirty_ = true; // la pantalla debe reflejar el relleno nuevo
     updateTitle(); // el titulo muestra el bloque actual: evitamos que quede obsoleto
@@ -276,9 +282,13 @@ void Application::updateTitle() {
         title += std::format(" — relleno: clic ({})", clicks_.size());
     } else if (fill_.mode == scene::FillMode::Random) {
         title += std::format(" — relleno: {} %", fill_.percent);
-        // Solo cuando agrega: deja ver por que el patron se ve en bloques.
-        if (fillStride_ > 1) {
-            title += std::format(" (bloque {})", fillStride_);
+    }
+    if (fill_.mode != scene::FillMode::None) {
+        // Deja ver COMO se agrega el relleno al alejar (estilo elegido en el menu).
+        if (fill_.style == scene::FillStyle::Dots1Px) {
+            title += " — (1px)";
+        } else if (fillStride_ > 1) {
+            title += std::format(" — (bloque {})", fillStride_);
         }
     }
     glfwSetWindowTitle(window_.get(), title.c_str());

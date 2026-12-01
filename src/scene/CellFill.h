@@ -24,12 +24,35 @@ enum class FillMode {
     Random, ///< Cada celda, con probabilidad percent/100, sale rellena (hash).
 };
 
+/// Como se escoge la primitiva de relleno cuando la celda mide menos de un
+/// píxel en pantalla (estilo de resolución, elegido en el menú).
+enum class FillStyle {
+    /// Mosaico teselado (por defecto): stride cuantizado con niceStep y cada
+    /// bloque dibujado de stride x stride celdas. Los bloques encajan sin
+    /// huecos ni solapes: la densidad en pantalla es exacta y la geometría
+    /// solo cambia en umbrales (pocas re-subidas). Contrapartida: un bloque
+    /// puede medir hasta ~2.5 px.
+    Mosaic,
+    /// Punto de 1 px: stride = ceil(upx) CONTINUO y cada bloque dibujado con
+    /// ancho = upx celdas (exactamente 1 px en pantalla). Contrapartidas: el
+    /// ceil cambia casi en cada paso de zoom -> re-construccion y re-subida
+    /// casi por clic de rueda, el patron "hierve" (las anclas se relanzan) y
+    /// queda desalineado de la jerarquia x5/x25 de las lineas.
+    Dots1Px,
+};
+
 /// Elección completa del usuario en el menú (método + parámetros).
 struct FillChoice {
     FillMode mode = FillMode::None;
-    int percent = 0;        ///< Solo para Random: 1..100.
-    std::uint64_t seed = 0; ///< Solo para Random: semilla de la sesión.
+    int percent = 0;                 ///< Solo para Random: 1..100.
+    std::uint64_t seed = 0;          ///< Solo para Random: semilla de la sesión.
+    FillStyle style = FillStyle::Mosaic; ///< Solo con relleno: resolución al alejar.
 };
+
+/// Nombre legible del estilo de relleno, para mensajes del menú.
+constexpr std::string_view fillStyleDisplayName(FillStyle style) noexcept {
+    return style == FillStyle::Dots1Px ? "punto 1px" : "mosaico";
+}
 
 /// Nombre legible del modo, para mensajes del menú y de la ventana.
 constexpr std::string_view fillDisplayName(FillMode mode) noexcept {
@@ -113,17 +136,32 @@ struct CellRange {
 ///  - Random: regla de píxeles + subir el stride hasta que los bloques quepan
 ///    en kMaxFillCellsPerUpload. La comprobación es por división (un producto
 ///    de dimensiones desbordaría int64 a escala 2e12).
+///
+/// Con FillStyle::Dots1Px la cuantización es CONTINUA (ceil(upx), o doblado
+/// puro si el presupuesto obliga) en vez de niceStep: el stride puede cambiar
+/// en casi cada paso de zoom, y ese es el coste aceptado del punto exacto.
 [[nodiscard]] std::int64_t computeFillStride(double unitsPerPixel,
                                              const CellRange& visible,
-                                             FillMode mode) noexcept;
+                                             FillMode mode,
+                                             FillStyle style = FillStyle::Mosaic) noexcept;
+
+/// Ancho en celdas de cada quad de relleno según el estilo:
+///  - Mosaic: stride (mosaico teselado: ancho == separación entre anclas).
+///  - Dots1Px: min(stride, max(upx, 1)): exactamente 1 px al alejar; con celda
+///    >= 1 px se dibuja la celda entera (stride 1), y si el presupuesto subió
+///    el stride por encima de upx el punto no se solapa (ancho <= stride).
+[[nodiscard]] double fillQuadWidth(double unitsPerPixel, std::int64_t stride,
+                                   FillStyle style) noexcept;
 
 /// Triángulos de relleno (x0,y0,x1,y1,x2,y2,...) RELATIVOS a `origin`; cada
 /// celda o bloque relleno son DOS triángulos CCW (v0=(col,fila),
 /// v1=(col+ancho,fila), v2=(col+ancho,fila+alto), v3=(col,fila+alto)), con el
-/// rectángulo clampeado al borde inferior-derecho de la grid:
+/// rectángulo clampeado al borde inferior-derecho de la grid. El ancho viene de
+/// `fillQuadWidth` (el estilo Dots1Px necesita `unitsPerPixel`; Mosaic lo
+/// ignora):
 ///  - Click: recorre SOLO las celdas marcadas, descartando las del rango
-///    visible (barato: el número de clics). Cada una se dibuja como un quad
-///    de max(1, stride) celdas para que un clic nunca desaparezca al alejar.
+///    visible (barato: el número de clics). Cada una se dibuja con el ancho del
+///    estilo para que un clic nunca desaparezca al alejar.
 ///  - Random: recorre las ANCLAS cuyos bloques tocan el rango visible (el
 ///    ancla de una celda visible puede quedar fuera del rango por la
 ///    izquierda/arriba y también se emite: todo píxel de la vista queda
@@ -132,7 +170,8 @@ struct CellRange {
                                                    const FillChoice& choice,
                                                    const ClickFillState& clicks,
                                                    const CellRange& visible,
-                                                   std::int64_t stride);
+                                                   std::int64_t stride,
+                                                   double unitsPerPixel = 1.0);
 
 /// Tope de bloques que caben en una sola subida de relleno (protege la
 /// memoria del VBO y el índice GLsizei). Con stride 1, cada bloque equivale a
