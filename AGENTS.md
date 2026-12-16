@@ -7,6 +7,9 @@ Binary `grid2d`. README, code comments and terminal UI strings are all in
 Spanish — keep edits consistent with that.
 
 - **Idioma:** los agentes deben responder al usuario en el chat **en español**.
+- `README.md` (español) is the user-facing doc; when behavior changes, update it
+  in the same session (the history pairs each `funcionalidad:`/`arreglo:` commit
+  with a `documentación:` follow-up touching README and this file).
 
 ## Commands
 
@@ -18,8 +21,8 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
 ./build/grid2d                                        # app: needs an X11/Wayland session
 ```
 
-- `build-san/` is a Debug build configured with
-  `-DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"`.
+- If `build-san/` doesn't exist (fresh clone), configure it first with
+  `cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"`.
   Done means both `build/` and `build-san/` compile clean and pass `ctest`.
 - Tests run headless, but CMake *configure* always requires the glfw3/glew/gl dev
   packages (via pkg-config) because the `grid2d` target is also configured.
@@ -48,8 +51,9 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   projection math, `float` for GPU vertices only because they are rebased relative to
   `scene::Origin` near the camera. Never narrow these or drop the rebasing — at 2e12
   units a float can't distinguish adjacent cells.
-- The 2e12 total-cells cap is checked by division (`rows <= kMaxTotalCells / cols`),
-  never by multiplication, to avoid int64 overflow. Preserve that pattern.
+- The 2e12 total-cells cap (`MenuInput::kMaxTotalCells` in `cli/MenuInput.h`) is
+  checked by division (`rows <= kMaxTotalCells / cols`), never by multiplication,
+  to avoid int64 overflow. Preserve that pattern.
 - LOD: the geometry step is `stepFor(grid, upp) = max(niceStep(max(1, upp*12)),
   niceStep(minStepForBudget(grid)))` (`scene/GridLod`); steps quantize to
   1,2,5,10,20,50,… capped at `kStepCeiling`. The budget floor (≤
@@ -63,7 +67,11 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   cell) matters because with a huge grid fit/100 alone never lets a cell reach
   1 px, and the wheel dead-ends on a gray mass.
 - Flat mode (`LodMode::Flat`): geometry is built once as `GL_STATIC_DRAW` and must
-  stay independent of zoom — no decimation, one brightness for all lines.
+  stay independent of zoom — no decimation, one brightness for all lines. The
+  1-line-per-cell cost hits a physical cap (`kMaxLinesPerBuffer` = (2³¹−1)/2 lines,
+  see `flatLineCount`/`flatGeometryBytes` in `scene/GridLod`); exceeding it is
+  rejected in the menu (`MenuInput::validateMode`) *before* the window opens, not
+  at runtime — keep that pre-check when touching flat mode.
 - Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per
   cell/block**, not `GL_QUADS` — that primitive was removed from core profile 3.3,
   do not "fix" it back. The fill pass draws before the lines (white, `kFillAlpha`
@@ -107,6 +115,25 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
 
 ## Git
 
-- Work happens on `main` (remote `origin/main`; no branches/PR flow yet); commit
-  messages are in Spanish.
+- Work happens on `main` (remote `origin/main`; no branches/PR flow yet).
+- Commit messages are Spanish, lowercase, `tipo: asunto` — the types seen in
+  history: `funcionalidad:`, `arreglo:`, `cambio:`, `documentación:`.
 - `.gitignore` only covers `build/` and `build-san/` — do not commit build output.
+
+## ramview/ (subproyecto aislado — fase 1 del monitor de RAM)
+
+- Program C++20/console that reads `/proc` and reports per-process **PSS**
+  (sorted desc, ASCII bars). NO OpenGL, NO GLFW, no dependency on `grid2d`;
+  the root `CMakeLists.txt` must not reference it (and it must not reference
+  the root). Requires **root to run** (`smaps_rollup` of others: EACCES);
+  without it, exit 1.
+- Isolated build/test:
+  `cmake -S ramview -B ramview/build && cmake --build ramview/build -j`;
+  `ctest --test-dir ramview/build` (suites: parse, scan, report). Tests are
+  root-free by design: pure parsers fed with embedded fixtures + a fake `/proc`
+  tree under `/tmp`. Keep the `/proc` root path injectable (`scanProcesses(procRoot)`).
+- `/proc` quirks encoded in `src/proc/`: exact key match `Pss:` vs `Pss_Dirty:`;
+  kernel threads have a readable rollup with NO `Pss:` lines → real 0 (not an
+  error); `comm` in `stat` may contain spaces/parens → anchor at last `)`;
+  never trust `dirent::d_type` in procfs; a process dying mid-scan is normal
+  (skip, don't crash).
