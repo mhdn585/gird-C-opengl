@@ -1,2 +1,4 @@
+# Salidas de compilacion. Los patrones sin barra inicial casan a cualquier
+# profundidad, asi que cubren tambien ramview/build/ y ramview/build-san/.
 build/
 build-san/
