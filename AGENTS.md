@@ -118,7 +118,9 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
 - Work happens on `main` (remote `origin/main`; no branches/PR flow yet).
 - Commit messages are Spanish, lowercase, `tipo: asunto` — the types seen in
   history: `funcionalidad:`, `arreglo:`, `cambio:`, `documentación:`.
-- `.gitignore` only covers `build/` and `build-san/` — do not commit build output.
+- `.gitignore` covers `build/` and `build-san/` with patterns that match at any
+  depth, so `ramview/build/` and `ramview/build-san/` are ignored too — never
+  commit build output.
 
 ## ramview/ (subproyecto aislado — fase 1 del monitor de RAM)
 
@@ -137,3 +139,15 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
   error); `comm` in `stat` may contain spaces/parens → anchor at last `)`;
   never trust `dirent::d_type` in procfs; a process dying mid-scan is normal
   (skip, don't crash).
+
+## 2d>3d/ — ZONA CONGELADA: no tocar, no leer, no preguntar
+
+- Experimento futuro del usuario (HTML + Three.js) que se desarrollará SOLO
+  cuando él dé la orden explícita. Hasta entonces, para los agentes no existe:
+  NO modificar nada ahí dentro, NO leer sus archivos al explorar el repo, NO
+  proponer cambios/integraciones sobre él, NO preguntarle al usuario sobre él,
+  NO commitearlo TODAVÍA. Está sin trackear por ahora, no excluido: cuando el
+  usuario dé la orden, se trabaja ahí y se comitea normal. NO añadirlo al
+  `.gitignore` (no es basura de build, es código futuro).
+- Única excepción: el nombre lleva `>`, así que si algún comando necesita
+  mencionarlo, citar SIEMPRE (`'2d>3d'`) o bash lo toma como redirección.
