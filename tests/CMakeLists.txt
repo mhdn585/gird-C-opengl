@@ -20,3 +20,20 @@ add_test(NAME menu_input COMMAND test_menu_input)
 add_executable(test_fill test_fill.cpp)
 target_link_libraries(test_fill PRIVATE grid2d_core)
 add_test(NAME fill COMMAND test_fill)
+
+# --- ramview: layout RAM -> celdas (logica pura, fase GUI del proyecto) ---
+add_executable(test_ramlayout test_ramlayout.cpp)
+target_link_libraries(test_ramlayout PRIVATE grid2d_core)
+add_test(NAME ram_layout COMMAND test_ramlayout)
+
+add_executable(test_units test_units.cpp)
+target_link_libraries(test_units PRIVATE grid2d_core)
+add_test(NAME units COMMAND test_units)
+
+add_executable(test_heatmap test_heatmap.cpp)
+target_link_libraries(test_heatmap PRIVATE grid2d_core)
+add_test(NAME heatmap COMMAND test_heatmap)
+
+add_executable(test_fillrects test_fillrects.cpp)
+target_link_libraries(test_fillrects PRIVATE grid2d_core)
+add_test(NAME fillrects COMMAND test_fillrects)
