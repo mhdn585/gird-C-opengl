@@ -26,6 +26,7 @@ ctest --test-dir build --output-on-failure           # 9 suites: grid, gridlod, 
 ctest --test-dir build -R fillgeom -V                # single suite
 cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   # ASan+UBSan
 sudo ./build/ramview                                  # app: root + sesión gráfica
+cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test-dir grid2d/build  # snapshot legado, aislado (5 suites)
 ```
 
 - Si `build-san/` no existe: `cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug
@@ -152,8 +153,21 @@ sudo ./build/ramview                                  # app: root + sesión grá
 - Commit messages are Spanish, lowercase, `tipo: asunto` — the types seen in
   history: `funcionalidad:`, `arreglo:`, `cambio:`, `documentación:`.
 - `.gitignore` covers `build/` and `build-san/` with patterns that match at any
-  depth, so `ramview/build/` and `ramview/build-san/` are ignored too — never
-  commit build output.
+  depth, so `ramview/build/`, `ramview/build-san/` and `grid2d/build/` are
+  ignored too — never commit build output.
+
+## grid2d/ (snapshot legado — no tocar)
+
+- Copia congelada del visor `grid2d` (extraída de `af58a18`, antes de la poda):
+  su propio `CMakeLists.txt` autocontenible (`project(grid2d)`, 5 suites), su
+  README de la época y su doc de agentes como `AGENTS.legacy.md` (NO son
+  instrucciones vigentes).
+- Reglas: inmutable — no portarle cambios de ramview, no "modernizarlo", no
+  enlazarlo desde el CMake raíz (misma dirección única que `ramview/`: la raíz
+  no lo construye ni lo referencia). Se compila aislado solo si el usuario pide
+  algo de esa versión.
+- El original byte-a-byte vive en el tag `grid2d-final` (`af58a18`); el
+  directorio es la copia navegable.
 
 ## 2d>3d/ — ZONA CONGELADA: no tocar, no leer, no preguntar
 

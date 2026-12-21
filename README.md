@@ -10,7 +10,10 @@ datos se refrescan **cada segundo**.
 
 > Este programa es la evolución de la cuadrícula 2D interactiva (`grid2d`):
 > el visor genérico fue la base tecnológica; aquí la cuadrícula deja de ser un
-> juguete y pasa a ser el mapa de la RAM real.
+> juguete y pasa a ser el mapa de la RAM real. El visor original queda
+> congelado como snapshot autocontenible en `grid2d/` (historial: commits
+> hasta `af58a18`, tag `grid2d-final`); se construye aislado con
+> `cmake -S grid2d -B grid2d/build` y no forma parte del proyecto vivo.
 
 ## Características
 
