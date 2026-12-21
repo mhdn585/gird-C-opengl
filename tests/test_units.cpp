@@ -36,6 +36,9 @@ int main() {
     // --- camino bueno: /proc da KiB, solo se divide entre 4 (truncando) ---
     check(pagesFromKib(25'600) == 6'400, "25 MiB (25.600 KiB) -> 6.400 paginas");
     check(pagesFromKib(659'456) == 164'864, "644 MiB -> 164.864 paginas");
+    // Contrato contra el prompt original (20-dic): su ejemplo de 4 GiB decia
+    // "1.048.576 / 4" = 262.144, o sea los KiB de 1 GiB en vez del total. Lo
+    // correcto es dividir el total (4.194.304): no mover este assert a 262.144.
     check(pagesFromKib(4'194'304) == 1'048'576, "4 GiB -> 1.048.576 paginas");
     check(pagesFromKib(4) == 1, "4 KiB == 1 pagina exacta");
     check(pagesFromKib(3) == 0, "3 KiB truncado -> 0 paginas");
@@ -43,6 +46,8 @@ int main() {
     check(pagesFromKib(0) == 0, "0 KiB -> 0 paginas");
 
     // --- capacidad: memTotal en KiB -> paginas, topada a 512 GiB ---
+    // Mismo contrato que arriba: maquina de 4 GiB -> 1.048.576 celdas, jamas
+    // 262.144 (eso serian las paginas de 1 GiB).
     check(capacityForMemKib(kibFromGib(4)) == 1'048'576, "maquina de 4 GiB -> 1.048.576 celdas");
     check(capacityForMemKib(kibFromMib(25)) == 6'400, "maquina de 25 MiB -> 6.400 celdas");
     check(capacityForMemKib(kibFromGib(512)) == kMaxCapacityPages, "512 GiB == 2^27 paginas exactas");

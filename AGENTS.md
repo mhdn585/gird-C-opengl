@@ -61,6 +61,11 @@ cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test
   `ramview/`; `ramview/` nunca referencia a la raíz y sigue construyéndose y
   testeando aislado (`cmake -S ramview -B ramview/build && ctest --test-dir
   ramview/build`; suites parse, scan, report).
+- Choque de nombres al grepuear: el proyecto aislado `ramview/` repite los
+  nombres `ramview` y `ramview_core` para sus propios targets. El binario de la
+  GUI es `build/ramview` (raíz); `ramview/build/ramview` es la fase 1 de
+  consola. El `ramview_core` de la raíz = `src/scene/`; el de `ramview/` =
+  proc + report.
 - Includes relativos a `src/` (`#include "scene/RamLayout.h"`); los de proc/
   relativos a `ramview/src/` (`#include "proc/ProcScanner.h"`).
 - Shaders embebidos como raw strings en `src/render/BuiltinShaders.h` — no hay
@@ -69,7 +74,11 @@ cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test
 ## RAM-layout invariants — do not "simplify" these away
 
 - **Unidades**: `/proc` da PSS y MemTotal **en KiB**; el camino bueno es solo
-  `pss / 4` con **truncado** (procesos < 4 KiB = 0 celdas, intencional).
+  `pss / 4` con **truncado** vía `pagesFromKib` (procesos < 4 KiB = 0 celdas,
+  intencional). Ejemplo canónico: 4 GiB = 4.194.304 KiB ÷ 4 = **1.048.576
+  celdas**. Si en algún prompt o informe aparece "262.144 páginas para 4 GiB",
+  es el error de un prompt histórico (dividió los KiB de 1 GiB, no el total):
+  no mover nunca código ni tests hacia ese número.
   `kibFromMib`/`kibFromGib` son la **rama de excepción por contrato**: testeadas
   y muertas a propósito — no "integrarlas" al flujo normal ni borrarlas.
 - Capacidad topada a **512 GiB = 2^27 páginas** (`kMaxCapacityPages`); si la
