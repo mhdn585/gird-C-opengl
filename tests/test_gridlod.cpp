@@ -308,24 +308,6 @@ int main() {
         check(totalLines == 12, "100x100 step 20 -> 12 lineas exactas");
     }
 
-    // --- CUADRÍCULA PLANA (LOD desactivado): una linea por celda, siempre igual ---
-    {
-        const auto flat = buildFlatGeometry(g, none);
-        check(flat.step == 1, "plano: paso fijo 1");
-        check(flat.minor.empty() && flat.major.empty(),
-              "plano: sin jerarquia de niveles (todo en super => blanco)");
-        const long long total = static_cast<long long>(flat.super.size()) / 4;
-        check(total == flatLineCount(g), "plano: lineas = filas+columnas+2");
-        check(total == 15, "plano 5x8: 9 verticales + 6 horizontales = 15");
-        check(positions(flat.super, none) == d({0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5}),
-              "plano: todas las lineas, sin decimar ninguna");
-        // No depende del zoom: la misma cuadrícula sea cual sea el acercamiento.
-        check(buildFlatGeometry(g, none).super == flat.super, "plano: determinista");
-        check(flatLineCount(g) == 15, "flatLineCount(5x8) = 15");
-        check(flatGeometryBytes(1) == 16, "16 bytes por linea (2 vertices x 2 float)");
-        checkInvariants(g, 0.05, none, "5x8 con paso 1 (las mismas 15 lineas que el plano)");
-    }
-
     // --- CUADRÍCULA VACÍA: las 4 combinaciones (0x0, 0xn, nx0, nxn) ---
     {
         const Grid zeroZero{0, 0};
@@ -346,22 +328,6 @@ int main() {
                                                           lodNN.major.size() + lodNN.super.size()) /
                                    4;
         check(lodNN.step == 1 && lodLines == 26, "LOD nxn (12x12) -> 26 líneas (13+13)");
-
-        // Plano: la misma regla para las cuatro combinaciones.
-        const auto flat00 = buildFlatGeometry(zeroZero, none);
-        const auto flat0n = buildFlatGeometry(zeroRows, none);
-        const auto flatn0 = buildFlatGeometry(zeroCols, none);
-        check(flat00.step == 0 && flat00.super.empty() && flat0n.super.empty() &&
-                  flatn0.super.empty(), "plano 0x0, 0xn y nx0 -> geometría vacía");
-        const auto flatNN = buildFlatGeometry(normal, none);
-        check(flatNN.step == 1 && static_cast<long long>(flatNN.super.size()) / 4 ==
-                                     flatLineCount(normal),
-              "plano nxn -> (filas+1)+(columnas+1) líneas");
-
-        // Contadores que usa el aviso de memoria.
-        check(flatLineCount(zeroZero) == 0 && flatLineCount(zeroRows) == 0 &&
-                  flatLineCount(zeroCols) == 0, "flatLineCount = 0 si falta alguna dimensión");
-        check(flatLineCount(normal) == 26, "flatLineCount(12x12) = 26");
     }
 
     // --- CUADRÍCULAS GIGANTES (hasta el tope de 2e12 celdas) ---
@@ -378,10 +344,6 @@ int main() {
         check(lines <= 70, "1x1e12 decimada: ~52 lineas, no billones");
         checkInvariants(strip, 1e9, atCenter, "strip 1x1e12 alejado");
         checkInvariants(strip, 1e7, atCenter, "strip 1x1e12 mas cerca (paso 2e8)");
-
-        // En modo plano esa misma franja tendria 1e12 lineas: es lo que avisa la app.
-        check(flatLineCount(strip) == k1e12 + 3, "plano 1x1e12 = 1e12+3 lineas (=> aviso)");
-        check(flatLineCount(strip) > kFlatWarnLines, "y por tanto supera el umbral de aviso");
     }
 
     // --- invariantes globales en un barrido de zoom y origenes ---

@@ -24,7 +24,6 @@ add_library(grid2d_core STATIC
     src/scene/Grid.cpp
     src/scene/GridLod.cpp
     src/scene/Camera2D.cpp
-    src/scene/CellFill.cpp
     src/scene/RamLayout.cpp
     src/cli/MenuInput.cpp
 )

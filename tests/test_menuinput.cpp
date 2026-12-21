@@ -36,21 +36,9 @@ void checkParsed(std::string_view text, std::optional<std::int64_t> expected, co
     }
 }
 
-void checkLod(std::string_view text, cli::LodAnswer expected, const char* what,
-              std::source_location loc = std::source_location::current()) {
-    assertSites.insert(loc.line());
-    const auto got = cli::parseLodAnswer(text);
-    if (got != expected) {
-        ++failures;
-        std::printf("FALLO: parseLodAnswer(\"%s\") != esperado (%s)\n", std::string(text).c_str(),
-                    what);
-    }
-}
-
 } // namespace
 
 int main() {
-    using cli::LodAnswer;
     using cli::MenuInput;
 
     constexpr std::int64_t kMax = MenuInput::kMaxCellsPerDimension;
@@ -107,35 +95,6 @@ int main() {
     check(!MenuInput::totalWithinLimits(1'000'001, 2'000'000), "1000001 x 2e6 = 2.000002e12: no");
     check(!MenuInput::totalWithinLimits(1'414'214, 1'414'214), "el cuadrado siguiente: no");
     check(!MenuInput::totalWithinLimits(2, kMax), "2 x 2e12 = 4e12: no");
-
-    // --- El mismo tope rige con LOD y sin el; lo que cambia es lo que se puede dibujar ---
-    check(MenuInput::validateMode(1, kMax, scene::LodMode::Adaptive),
-          "1x2e12 con LOD: el menu la acepta (se deciman las lineas)");
-    check(!MenuInput::validateMode(1, kMax, scene::LodMode::Flat),
-          "1x2e12 plana: el menu la corta antes de abrir la ventana");
-    check(MenuInput::validateMode(1'000'000, 2'000'000, scene::LodMode::Adaptive),
-          "2e12 celdas (1e6x2e6) con LOD: aceptada");
-    check(MenuInput::validateMode(1'000'000, 2'000'000, scene::LodMode::Flat),
-          "1e6x2e6 plana: 3e6 lineas, por debajo del corte (solo aviso)");
-    check(MenuInput::validateMode(12, 16, scene::LodMode::Flat), "12x16 plana: sin avisos");
-    check(MenuInput::validateMode(12, 16, scene::LodMode::Adaptive), "12x16 con LOD: ok");
-    check(MenuInput::validateMode(0, 0, scene::LodMode::Flat),
-          "0x0: 0 lineas, nothing que indexar (readDimensions ya rechaza 0)");
-
-    // --- parseLodAnswer: la pregunta de modo ---
-    checkLod("s", LodAnswer::Adaptive, "'s' activa el LOD");
-    checkLod("S", LodAnswer::Adaptive, "'S' mayuscula");
-    checkLod("si", LodAnswer::Adaptive, "'si'");
-    checkLod("Sí", LodAnswer::Adaptive, "'Sí' con acento");
-    checkLod("  y  ", LodAnswer::Adaptive, "'y' con espacios");
-    checkLod("yes", LodAnswer::Adaptive, "'yes'");
-    checkLod("n", LodAnswer::Flat, "'n' modo plano");
-    checkLod("NO", LodAnswer::Flat, "'NO' mayusculas");
-    checkLod("q", LodAnswer::Quit, "'q' sale del programa");
-    checkLod("salir", LodAnswer::Quit, "'salir' sale");
-    checkLod("", LodAnswer::Invalid, "vacio re-pregunta");
-    checkLod("tal vez", LodAnswer::Invalid, "respuesta ambigua re-pregunta");
-    checkLod("1", LodAnswer::Invalid, "numeros no: solo s/n");
 
     if (failures != 0) {
         std::printf("test_menuinput: %d fallo(s) (tras %d asserts)\n", failures,

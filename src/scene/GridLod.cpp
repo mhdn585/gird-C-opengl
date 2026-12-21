@@ -150,34 +150,4 @@ LodGeometry buildLodGeometry(const Grid& grid, double unitsPerPixel, const Origi
     return geometry;
 }
 
-LodGeometry buildFlatGeometry(const Grid& grid, const Origin& origin) {
-    LodGeometry geometry;
-    geometry.origin = origin;
-    if (grid.empty()) {
-        geometry.step = 0; // sin celdas: geometria vacia, no una celda inventada
-        return geometry;
-    }
-    geometry.step = 1; // sin LOD: la celda es siempre la unidad dibujada
-
-    const auto floatsFor = [](std::int64_t lines) {
-        return static_cast<std::size_t>(lines) * 4u;
-    };
-    geometry.super.reserve(floatsFor(grid.cols() + 1) + floatsFor(grid.rows() + 1));
-
-    for (std::int64_t x = 0; x <= grid.cols(); ++x) {
-        insertLine(geometry.super, /*vertical=*/true, x, grid.rows(), origin);
-    }
-    for (std::int64_t y = 0; y <= grid.rows(); ++y) {
-        insertLine(geometry.super, /*vertical=*/false, y, grid.cols(), origin);
-    }
-    return geometry;
-}
-
-std::int64_t flatLineCount(const Grid& grid) noexcept {
-    if (grid.empty()) {
-        return 0; // sin celdas no hay lineas: (rows+1) horizontales + (cols+1) verticales
-    }
-    return grid.rows() + grid.cols() + 2;
-}
-
 } // namespace scene

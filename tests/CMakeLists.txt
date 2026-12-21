@@ -17,10 +17,6 @@ add_executable(test_menu_input test_menuinput.cpp)
 target_link_libraries(test_menu_input PRIVATE grid2d_core)
 add_test(NAME menu_input COMMAND test_menu_input)
 
-add_executable(test_fill test_fill.cpp)
-target_link_libraries(test_fill PRIVATE grid2d_core)
-add_test(NAME fill COMMAND test_fill)
-
 # --- ramview: layout RAM -> celdas (logica pura, fase GUI del proyecto) ---
 add_executable(test_ramlayout test_ramlayout.cpp)
 target_link_libraries(test_ramlayout PRIVATE grid2d_core)

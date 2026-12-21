@@ -24,15 +24,12 @@ struct Origin {
 /// minor); así ningún píxel se dibuja dos veces y no hay "engrosamiento" ni
 /// masa gris al solaparse. Las líneas de borde de la cuadrícula (x=0, x=cols,
 /// y=0, y=rows) van siempre al nivel `super`, caigan o no en múltiplos del paso.
-///
-/// En modo plano (sin LOD) `step` vale 1 y TODAS las líneas caen en `super`:
-/// el renderer dibuja un único draw call, todo al mismo brillo.
 struct LodGeometry {
     std::int64_t step = 1; ///< Paso actual, en celdas (1, 2, 5, 10, 20, 50, ...); 0 si la
                            ///< cuadrícula no tiene celdas (geometría vacía).
     Origin origin{};      ///< Referencia de las coordenadas de los vértices.
 
-    std::vector<float> minor; ///< Múltiplos de `step` (solo con LOD).
+    std::vector<float> minor; ///< Múltiplos de `step`.
     std::vector<float> major; ///< Múltiplos de 5*step (excluidos de minor).
     std::vector<float> super; ///< Múltiplos de 25*step + bordes (excluidos de los otros).
 };
@@ -52,10 +49,10 @@ struct LodGeometry {
 /// Máximo de líneas por eje que el LOD acepta generar: la geometría no se
 /// culla a la vista (se construye entera), así que sin este suelo un zoom
 /// profundo en una cuadrícula extremadamente alargada (eje de ~2e12) pediría
-/// miles de millones de vértices. El valor alinea la memoria con el presupuesto
-/// que el proyecto ya acepta para el relleno (kMaxFillCellsPerUpload: ~2M de
-/// primitivas, decenas de MB). El límite de índice duro lo sigue vigilando
-/// kMaxLinesPerBuffer en el renderer (defensa en profundidad).
+/// miles de millones de vértices. El valor fija la memoria del VBO en decenas
+/// de MB, en línea con el presupuesto histórico de primitivas por subida. El
+/// límite de índice duro lo sigue vigilando kMaxLinesPerBuffer en el renderer
+/// (defensa en profundidad).
 inline constexpr std::int64_t kMaxLodLinesPerAxis = 2'000'000;
 
 /// Paso mínimo (en celdas) para que las líneas de UN eje quepan en el
@@ -77,23 +74,6 @@ inline constexpr std::int64_t kMaxLodLinesPerAxis = 2'000'000;
 /// (rows, cols, unitsPerPixel, minPx, origin).
 [[nodiscard]] LodGeometry buildLodGeometry(const Grid& grid, double unitsPerPixel,
                                           const Origin& origin, double minPx = 12.0);
-
-/// Cuadrícula plana: una línea por celda, sin decimación y sin depender del
-/// zoom. Se construye UNA vez por sesión. Todas las líneas van a `super`
-/// (brillo máximo) para que el aspecto sea el de la cuadrícula original.
-[[nodiscard]] LodGeometry buildFlatGeometry(const Grid& grid, const Origin& origin);
-
-/// Nº de líneas que genera el modo plano: (rows+1) horizontales + (cols+1)
-/// verticales. Sirve para avisar antes de intentar subirlas a la GPU.
-[[nodiscard]] std::int64_t flatLineCount(const Grid& grid) noexcept;
-
-/// Bytes de VBO que supone ese nº de líneas (2 vértices x 2 float por línea).
-constexpr std::int64_t flatGeometryBytes(std::int64_t lines) noexcept {
-    return lines * 16;
-}
-
-/// A partir de este nº de líneas, el modo plano avisa de consumo de memoria.
-inline constexpr std::int64_t kFlatWarnLines = 1'000'000;
 
 /// Máximo de líneas indexables por un solo buffer OpenGL: `GLsizei` es un int32,
 /// así que un VBO no puede apuntar a más de ~1.07e9 líneas de 2 vértices. Es un
