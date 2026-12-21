@@ -2,116 +2,147 @@
 
 ## What this is
 
-C++20 interactive 2D grid viewer: terminal menu + GLFW window, OpenGL 3.3 core.
-Binary `grid2d`. README, code comments and terminal UI strings are all in
-Spanish — keep edits consistent with that.
+`ramview`: monitor gráfico de la RAM del sistema. C++20, ventana GLFW + OpenGL
+3.3 core. La cuadrícula ES la RAM física (1 celda = 1 página de 4 KiB, capacidad
+derivada de `MemTotal`, sin menú ni entrada de dimensiones); los procesos se
+leen de `/proc` cada segundo y rellenan celdas ordenadas por PSS descendente con
+color de mapa de calor. Evolución directa del visor `grid2d` (el binario, el
+`project()` de CMake y la librería se renombraron: `ramview`, `ramview_core`,
+`ramview_proc`). README, comentarios y UI en español — mantener la coherencia.
 
 - **Idioma:** los agentes deben responder al usuario en el chat **en español**.
 - `README.md` (español) is the user-facing doc; when behavior changes, update it
   in the same session (the history pairs each `funcionalidad:`/`arreglo:` commit
   with a `documentación:` follow-up touching README and this file).
+- El menú terminal de `grid2d` (dimensiones, LOD s/n, relleno) **ya no existe**:
+  el programa abre la ventana directo. Ctrl+C/Ctrl+Q/X = salir (no hay menú al
+  que volver; `ExitReason` conserva los tres motivos solo como información).
 
 ## Commands
 
 ```sh
-cmake -S . -B build && cmake --build build -j        # configure+build (Release is the default build type)
-ctest --test-dir build --output-on-failure           # all 5 suites: grid, gridlod, camera, menu_input, fill
-ctest --test-dir build -R gridlod -V                 # single suite
+cmake -S . -B build && cmake --build build -j        # configure+build (Release default)
+ctest --test-dir build --output-on-failure           # 9 suites: grid, gridlod, camera, ram_layout, units, heatmap, fillrects, fillgeom, pipeline
+ctest --test-dir build -R fillgeom -V                # single suite
 cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   # ASan+UBSan
-./build/grid2d                                        # app: needs an X11/Wayland session
+sudo ./build/ramview                                  # app: root + sesión gráfica
 ```
 
-- If `build-san/` doesn't exist (fresh clone), configure it first with
-  `cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"`.
-  Done means both `build/` and `build-san/` compile clean and pass `ctest`.
-- Tests run headless, but CMake *configure* always requires the glfw3/glew/gl dev
-  packages (via pkg-config) because the `grid2d` target is also configured.
-- There is no lint/format tooling and no CI.
+- Si `build-san/` no existe: `cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"`.
+  Done means both trees compile clean and pass `ctest`.
+- **Tras el renombrado grid2d→ramview, un `build/` viejo con cache de CMake
+  caduca**: hay que `rm -rf build build-san` y reconfigurar.
+- Tests headless y sin root; el *configure* exige glfw3/glew/gl (pkg-config)
+  porque el target `ramview` también se configura. No hay lint/format ni CI.
+- Hooks de entorno SOLO para verificación sin sudo (no documentar como flujo
+  normal): `RAMVIEW_ALLOW_NONROOT=1` (salta el chequeo de root; se ven solo los
+  procesos propios), `RAMVIEW_PROC_ROOT=<dir>` (árbol /proc falso),
+  `RAMVIEW_GL_LIMITS=1`.
 
 ## Build gotchas
 
-- `-Wall -Wextra -Wpedantic -Werror` is set globally: any warning fails the build.
+- `-Wall -Wextra -Wpedantic -Werror` global: cualquier warning rompe el build.
+  Ojo con `std::llceil` (no existe en std) y con initializer_list que mezcla
+  `long long` y `std::int64_t` (`{1LL, kMaxCapacityPages}` no compila).
 - Requires GCC 13+ / Clang 16+ (`std::format`, `std::source_location`).
-- No test framework: each `tests/test_*.cpp` is a standalone exe linking
-  `grid2d_core`, with a `check()` helper; register new suites in
-  `tests/CMakeLists.txt` via `add_test`.
+- No test framework: cada `tests/test_*.cpp` es un exe standalone con su helper
+  `check()`; registrar suites en `tests/CMakeLists.txt` vía `add_test`.
+  `test_pipeline` compila además `../src/app/RamPoller.cpp` (es código sin GL).
 
 ## Architecture boundaries (enforced by convention, not tooling)
 
-- `grid2d_core` = `src/scene/` + `src/cli/`: pure logic, must never include
-  `<GL/glew.h>` or GLFW. That is what keeps the suites headless-testable. All OpenGL
-  lives in `src/render/` (plus `src/app/Application.cpp`).
-- Includes are relative to `src/`: `#include "scene/Grid.h"`.
-- Shaders are embedded raw strings in `src/render/BuiltinShaders.h` — there are no
-  `.glsl` files on disk.
+- `ramview_core` = `src/scene/` (Grid, GridLod, Camera2D, RamLayout): pure,
+  nunca `<GL/glew.h>` ni GLFW — eso mantiene los suites headless. Todo el
+  OpenGL vive en `src/render/` + `src/app/Application.cpp`.
+- `ramview_proc` = **las mismas fuentes** de `ramview/src/proc/` compiladas por
+  el CMake raíz (no es una copia). Dirección única: la raíz referencia a
+  `ramview/`; `ramview/` nunca referencia a la raíz y sigue construyéndose y
+  testeando aislado (`cmake -S ramview -B ramview/build && ctest --test-dir
+  ramview/build`; suites parse, scan, report).
+- Includes relativos a `src/` (`#include "scene/RamLayout.h"`); los de proc/
+  relativos a `ramview/src/` (`#include "proc/ProcScanner.h"`).
+- Shaders embebidos como raw strings en `src/render/BuiltinShaders.h` — no hay
+  `.glsl` en disco.
 
-## Precision & LOD invariants — do not "simplify" these away
+## RAM-layout invariants — do not "simplify" these away
 
-- Types are load-bearing: `std::int64_t` for rows/cols/step, `double` for camera and
-  projection math, `float` for GPU vertices only because they are rebased relative to
-  `scene::Origin` near the camera. Never narrow these or drop the rebasing — at 2e12
-  units a float can't distinguish adjacent cells.
-- The 2e12 total-cells cap (`MenuInput::kMaxTotalCells` in `cli/MenuInput.h`) is
-  checked by division (`rows <= kMaxTotalCells / cols`), never by multiplication,
-  to avoid int64 overflow. Preserve that pattern.
-- LOD: the geometry step is `stepFor(grid, upp) = max(niceStep(max(1, upp*12)),
-  niceStep(minStepForBudget(grid)))` (`scene/GridLod`); steps quantize to
-  1,2,5,10,20,50,… capped at `kStepCeiling`. The budget floor (≤
-  `kMaxLodLinesPerAxis` lines per axis, division-checked) exists because geometry
-  is built whole, not culled to the view; `Application::needsRebuild` must compare
-  against `stepFor` (same function), never against `computeStep` alone. Each line
-  lives in exactly one level; grid borders always render at the super level; step
-  never goes below 1 (cells are the user-defined unit).
-- Camera zoom limits are asymmetric on purpose (`Camera2D::fit`): zoom-out is
-  100× the fit; zoom-in is `min(fit/100, 1/64)` — the absolute floor (64 px per
-  cell) matters because with a huge grid fit/100 alone never lets a cell reach
-  1 px, and the wheel dead-ends on a gray mass.
-- Flat mode (`LodMode::Flat`): geometry is built once as `GL_STATIC_DRAW` and must
-  stay independent of zoom — no decimation, one brightness for all lines. The
-  1-line-per-cell cost hits a physical cap (`kMaxLinesPerBuffer` = (2³¹−1)/2 lines,
-  see `flatLineCount`/`flatGeometryBytes` in `scene/GridLod`); exceeding it is
-  rejected in the menu (`MenuInput::validateMode`) *before* the window opens, not
-  at runtime — keep that pre-check when touching flat mode.
-- Cell fill (`scene/CellFill`, `FillMode`): emitted as **two GL_TRIANGLES per
-  cell/block**, not `GL_QUADS` — that primitive was removed from core profile 3.3,
-  do not "fix" it back. The fill pass draws before the lines (white, `kFillAlpha`
-  blend) so lines stay on top. **The definitive aggregation method is the 1-px
-  dot**: filled zones must NEVER vanish due to zoom-out or grid size.
-  `computeFillStride` uses a CONTINUOUS `stride = ceil(upp)` (doubled only if the
-  anchors would exceed `kMaxFillCellsPerUpload`, checked by division) and
-  `fillQuadWidth = min(stride, max(upp, 1))` cells, so every primitive is
-  exactly 1 screen pixel at any zoom-out; blocks inherit the decision of their
-  absolute-multiple anchor cell (`splitmix64` hash — never materialize state for
-  the whole grid). Consequences by design, not bugs: the fill geometry re-uploads
-  on almost every zoom step while cells are sub-pixel (at rest nothing is
-  touched), and the anchor pattern re-rolls across integer changes. Do NOT
-  reintroduce `niceStep` quantization, the old `kMaxUppForRandomFill` empty-geometry
-  gate, or a second "mosaic" style — the menu no longer asks.
+- **Unidades**: `/proc` da PSS y MemTotal **en KiB**; el camino bueno es solo
+  `pss / 4` con **truncado** (procesos < 4 KiB = 0 celdas, intencional).
+  `kibFromMib`/`kibFromGib` son la **rama de excepción por contrato**: testeadas
+  y muertas a propósito — no "integrarlas" al flujo normal ni borrarlas.
+- Capacidad topada a **512 GiB = 2^27 páginas** (`kMaxCapacityPages`); si la
+  máquina pasa de ahí se recorta la vista. El span que no cabe entero se
+  recorta, los siguientes se descartan (`droppedByCapacity`).
+- **Contigüidad**: spans ordenados desc por PSS (empate: pid asc — estabilidad
+  del hover entre refescos), sin huecos ni solapes desde la celda 0. La celda
+  k-ésima está en **orden fila-mayor desde ARRIBA** (`fila = rows-1-filaArriba`
+  en `spanRects`/`cellIndexAtWorld`: la página 0 arriba-izquierda). No cambiar
+  el sentido sin ajustar las tres funciones a la vez.
+- **≤3 rectángulos por span** (cabecera + bloque de filas completas como UN
+  rect + pie). Emitir el bloque fila a fila reventaría el presupuesto en grids
+  de miles de filas.
+- **El relleno nunca desaparece al alejar** (regla heredada, mecanismo nuevo):
+  cada lado de rectángulo se extiende a `unitsPerPixel` exacto si mide < 1 px
+  (`buildRamFillGeometry`), y los spans se emiten del **más liviano al más
+  pesado** para que en el solape del clamp gane el grande. No reintroducir el
+  sistema de anclas hash `splitmix64`/`computeFillStride`: era para el relleno
+  aleatorio DISPERSO, que ya no existe; los intervalos RAM son contiguos.
+- Geometría coloreada: vértices **intercalados (x,y,r,g,b)**, dos triángulos
+  CCW por rect (GL_QUADS no existe en core 3.3 — no "arreglarlo"), atributos 0
+  y 1 con stride 20 en `Renderer::uploadFill`. Alfa del relleno 0.9 (subido
+  desde el 0.45 blanco: el mapa de calor necesita saturación; las líneas van
+  encima opacas).
+
+## Precision & LOD invariants (heredadas de grid2d — siguen vigentes)
+
+- Types are load-bearing: `std::int64_t` para filas/columnas/pasos, `double`
+  para cámara y proyección, `float` solo para vértices GPU **rebaseados**
+  respecto a `scene::Origin` cerca de la cámara. Nunca estrechar ni quitar el
+  rebasing.
+- LOD: `stepFor(grid, upp) = max(niceStep(max(1, upp*12)),
+  niceStep(minStepForBudget(grid)))`; presupuesto ≤ `kMaxLodLinesPerAxis` por
+  eje **comprobado por división** (nunca multiplicar: desborda int64).
+  `Application::needsRebuild` compara contra `stepFor`, no contra
+  `computeStep`. Bordes siempre al nivel super; paso ≥ 1.
+- Zoom asimétrico a propósito (`Camera2D::fit`): out 100× el fit; in
+  `min(fit/100, 1/64)` — el suelo de 64 px/celda importa en grids enormes.
 
 ## Runtime gotchas
 
-- Dirty-flag rendering: repaint only when `dirty_` is set; the loop blocks in
-  `glfwWaitEventsTimeout(0.25)` — the 0.25 s wake-up exists so the main loop can
-  poll the SIGINT flag, so don't "fix" it into a continuous 60 Hz loop: weak
-  drivers (e.g. crocus, `GL_MAX_ELEMENTS_VERTICES=3000`) SIGABRT when
-  re-rasterizing big flat grids.
-- The SIGINT handler must only set an atomic flag that the main loop polls
-  (async-signal-safe). `sigaction` is deliberately installed without `SA_RESTART`
-  so Ctrl+C also breaks the menu's blocking `getline` — don't add `SA_RESTART`.
-  Exit semantics: Ctrl+C (or SIGINT) → `ExitReason::ReturnToMenu`; Ctrl+Q →
-  `Quit`. With the *window* focused, Ctrl+C arrives as a GLFW key event, not a
-  signal, and is handled in `Application::handleKey`.
-- `glLineWidth` is capped at 1 px in Mesa core profile; LOD hierarchy is expressed by
-  brightness (0.35/0.60/1.00), not line width.
+- **Hilo de sondeo (`RamPoller`)**: escanea `/proc` cada 1 s fuera del hilo de
+  render (un scan completo tarda 100-500 ms; en el hilo principal congelaría la
+  ventana). Modelo PULL: `Application::run()` pregunta `takeNewerThan(seq)` una
+  vez por frame; nunca callbacks hacia GLFW desde el hilo (no es thread-safe).
+  El escaneo corre SIN la mutex; solo el intercambio final la toma.
+- Dirty-flag rendering: repaint solo con `dirty_`; el bucle bloquea en
+  `glfwWaitEventsTimeout(0.25)` — el tick despierta para ver la señal SIGINT y
+  el snapshot del poller. No convertirlo en bucle continuo 60 Hz: drivers
+  débiles (crocus, `GL_MAX_ELEMENTS_VERTICES=3000`) SIGABRT re-rasterizando
+  grids grandes.
+- El relleno se re-sube solo si hay snapshot nuevo, cambió `unitsPerPixel` o se
+  re-baseó el origen (`fillDirty_`/`fillUpp_`); en reposo no se toca nada.
+- SIGINT handler: solo levanta un flag atómico (async-signal-safe). `sigaction`
+  sin `SA_RESTART` a propósito (despierta la espera bloqueante de inmediato).
+  Con la ventana enfocada, Ctrl+C llega como tecla GLFW, no como señal
+  (`Application::handleKey`).
+- `glLineWidth` tope 1 px en Mesa core: la jerarquía LOD es por brillo
+  (0.35/0.60/1.00), no por grosor.
 
 ## Verification conventions
 
-- GUI behavior is verified e2e with `xdotool` + `xwd` + ffmpeg pixel analysis.
-  When scripting, locate windows by PID (`xdotool search --pid`) — X11 window IDs
-  get reused between runs and a stale synthetic keypress can kill the next case's
-  window. Note: the WM trims the client area (~1266x668 for the requested
-  1280x720) and the camera fits the *initial* framebuffer — derive pixel math
-  from a reference screenshot, not from the requested window size.
+- GUI verificada e2e con `xdotool` + `xwd` + ffmpeg pixel analysis. Localizar
+  la ventana **por PID** (`xdotool search --pid`): los window IDs se reutilizan
+  entre carreras. **`xwd` usa `-out` (no `-outfile`)** y xwd→rgb24 con
+  `ffmpeg -f rawvideo -pix_fmt rgb24` + ffprobe para las dimensiones.
+- WM recorta el área cliente (~1266x668 para 1280x720 pedido) y la cámara hace
+  fit al framebuffer INICIAL — derivar cuentas de píxel de una captura de
+  referencia, no del tamaño pedido.
+- Sin sudo valerse de `RAMVIEW_ALLOW_NONROOT=1` (propios procesos: el heatmap
+  se ve igual, con menos spans). Señal de vida del poller en e2e: el título
+  cambia solo entre capturas (uso de RAM fluctúa).
+- Verificación mínima de una sesión: `build/` y `build-san/` verdes (9 suites),
+  `ramview/` aislado verde (3 suites), y una captura e2e analizada por píxeles.
 
 ## Git
 
@@ -121,24 +152,6 @@ cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   #
 - `.gitignore` covers `build/` and `build-san/` with patterns that match at any
   depth, so `ramview/build/` and `ramview/build-san/` are ignored too — never
   commit build output.
-
-## ramview/ (subproyecto aislado — fase 1 del monitor de RAM)
-
-- Program C++20/console that reads `/proc` and reports per-process **PSS**
-  (sorted desc, ASCII bars). NO OpenGL, NO GLFW, no dependency on `grid2d`;
-  the root `CMakeLists.txt` must not reference it (and it must not reference
-  the root). Requires **root to run** (`smaps_rollup` of others: EACCES);
-  without it, exit 1.
-- Isolated build/test:
-  `cmake -S ramview -B ramview/build && cmake --build ramview/build -j`;
-  `ctest --test-dir ramview/build` (suites: parse, scan, report). Tests are
-  root-free by design: pure parsers fed with embedded fixtures + a fake `/proc`
-  tree under `/tmp`. Keep the `/proc` root path injectable (`scanProcesses(procRoot)`).
-- `/proc` quirks encoded in `src/proc/`: exact key match `Pss:` vs `Pss_Dirty:`;
-  kernel threads have a readable rollup with NO `Pss:` lines → real 0 (not an
-  error); `comm` in `stat` may contain spaces/parens → anchor at last `)`;
-  never trust `dirent::d_type` in procfs; a process dying mid-scan is normal
-  (skip, don't crash).
 
 ## 2d>3d/ — ZONA CONGELADA: no tocar, no leer, no preguntar
 
