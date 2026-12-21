@@ -19,7 +19,8 @@ void SignalHandler::install() {
     struct sigaction action {};
     action.sa_handler = onSigint;
     sigemptyset(&action.sa_mask);
-    // Sin SA_RESTART: así un SIGINT rompe el getline bloqueante del menú.
+    // Sin SA_RESTART: asi un SIGINT despierta el glfwWaitEventsTimeout y el
+    // bucle principal ve la bandera en el acto (no la proxima fraccion de s).
     action.sa_flags = 0;
     sigaction(SIGINT, &action, nullptr);
 }

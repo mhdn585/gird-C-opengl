@@ -164,4 +164,10 @@ struct CellRect {
                                                       const Origin& origin,
                                                       double unitsPerPixel);
 
+/// Índice de celda (orden fila-mayor desde ARRIBA, como usa el layout) de un
+/// punto del mundo, o -1 si cae fuera de la grid. `floor` en double: a escala
+/// de paginas (<= 2^27) sigue siendo exacto. Sirve para el hover del título.
+[[nodiscard]] std::int64_t cellIndexAtWorld(const GridDims& dims, double x,
+                                            double y) noexcept;
+
 } // namespace scene

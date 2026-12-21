@@ -4,17 +4,18 @@
 
 namespace scene {
 
-/// Modelo de la cuadrícula pedida por el usuario: `rows` x `cols` celdas de
-/// 1x1 unidad. El mundo que ocupa es el rectángulo (0,0)-(cols,rows).
+/// Modelo de la cuadrícula: `rows` x `cols` celdas de 1x1 unidad. El mundo que
+/// ocupa es el rectángulo (0,0)-(cols,rows); en el monitor RAM esas dimensiones
+/// las fija la memoria de la máquina (scene::gridDimsForCapacity).
 ///
 /// No genera geometría: eso le corresponde a GridLod (vértices por nivel LOD),
 /// manteniendo esta clase como descripción pura del pedido. Guarda exactamente
 /// lo que se le pide (solo elimina negativos); una cuadrícula con 0 filas o 0
 /// columnas no tiene celdas, y los generadores devuelven geometría vacía.
 ///
-/// Las dimensiones son de 64 bits: el usuario puede pedir hasta
-/// 2.000.000.000.000 celdas en total (ver cli::MenuInput), y las coordenadas de
-/// mundo llegan a ese mismo orden de magnitud.
+/// Las dimensiones son de 64 bits: el monitor RAM llega a 2^27 páginas (512
+/// GiB / 4 KiB), y este tipo admite hasta 2e12 celdas por eje con holgura,
+/// manteniendo las coordenadas de mundo en el mismo orden de magnitud.
 class Grid {
 public:
     Grid(std::int64_t rows, std::int64_t cols);

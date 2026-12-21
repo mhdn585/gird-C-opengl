@@ -6,6 +6,7 @@
 #include <format>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
@@ -26,10 +27,12 @@ void glfwErrorCallback(int /*error*/, const char* description) {
 /// (error <= spacing/64).
 constexpr double kFloatPrecisionUnits = 131'072.0; // 2^17
 
+constexpr double kKibPerGib = 1'048'576.0;
+
 } // namespace
 
 // ---------------------------------------------------------------------------
-// Ciclo de vida de GLFW (una vez por proceso, alrededor del bucle de sesiones)
+// Ciclo de vida de GLFW (una vez por proceso)
 // ---------------------------------------------------------------------------
 
 bool Application::initializeGLFW() {
@@ -95,10 +98,11 @@ void Application::windowRefreshCallback(GLFWwindow* window) {
 // Application
 // ---------------------------------------------------------------------------
 
-Application::Application(const scene::Grid& grid) : grid_{grid} {
-    const std::string title = std::format("Cuadrícula 2D — {} filas × {} columnas",
-                                          grid_.rows(), grid_.cols());
-
+Application::Application(const scene::Grid& grid, const RamPoller& poller,
+                         RamSnapshot initial)
+    : grid_{grid}, poller_{poller}, layout_{scene::RamLayout::build(std::move(initial.procs),
+                                                                    initial.memTotalKib)},
+      appliedSeq_{initial.seq} {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
@@ -106,8 +110,7 @@ Application::Application(const scene::Grid& grid) : grid_{grid} {
     glfwWindowHint(GLFW_SAMPLES, 4); // MSAA para líneas más suaves
     glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
 
-    window_.reset(
-        glfwCreateWindow(kInitialWidth, kInitialHeight, title.c_str(), nullptr, nullptr));
+    window_.reset(glfwCreateWindow(kInitialWidth, kInitialHeight, "ramview", nullptr, nullptr));
     if (!window_) {
         const char* description = nullptr;
         glfwGetError(&description);
@@ -146,23 +149,37 @@ ExitReason Application::run() {
     camera_.fit(grid_.worldWidth(), grid_.worldHeight(), fbWidth_, fbHeight_);
     renderer_.initialize();
     refreshGeometry();
+    updateTitle();
 
     GLFWwindow* window = window_.get();
     while (!glfwWindowShouldClose(window)) {
         // Ctrl+C con foco en la terminal llega como SIGINT.
         if (SignalHandler::interrupted()) {
-            reason_ = ExitReason::ReturnToMenu;
+            reason_ = ExitReason::Interrupted;
             break;
         }
 
         // Se espera a que haya eventos (con despertador periodico para poder ver
-        // la senal de INT). Sin eventos no se gasta CPU ni GPU.
+        // la senal de INT y el tick del sondeo). Sin eventos no se gasta CPU ni GPU.
         glfwWaitEventsTimeout(0.25);
 
-        // LOD: la geometria se regenera cuando el paso "bonito" cambia.
+        // Sondeo: si el hilo de /proc publico un snapshot mas nuevo, se aplica.
+        if (auto snap = poller_.takeNewerThan(appliedSeq_)) {
+            layout_ = scene::RamLayout::build(std::move(snap->procs), snap->memTotalKib);
+            appliedSeq_ = snap->seq;
+            fillDirty_ = true; // el mapa de calor cambia con los datos
+            hoverSpan_ = -1;   // los intervalos se barajaron: el hover viejo miente
+            updateHover();
+            updateTitle();
+        }
+
+        // LOD: la geometria de lineas se regenera cuando el paso "bonito"
+        // cambia o hace falta re-basear el origen.
         if (needsRebuild()) {
             refreshGeometry();
         }
+
+        refreshFill();
 
         if (!dirty_ || fbWidth_ <= 0 || fbHeight_ <= 0) {
             continue; // nada que repintar (o ventana minimizada)
@@ -172,7 +189,7 @@ ExitReason Application::run() {
         renderer_.draw(camera_.projectionMatrix(fbWidth_, fbHeight_, origin), fbWidth_,
                        fbHeight_);
         glfwSwapBuffers(window);
-        dirty_ = false; // solo se repinta cuando algo cambia (pan/zoom/resize/damage)
+        dirty_ = false; // solo se repinta cuando algo cambia (pan/zoom/resize/damage/datos)
     }
 
     glfwSetWindowShouldClose(window, GLFW_TRUE);
@@ -194,15 +211,45 @@ void Application::refreshGeometry() {
     lodStep_ = geometry.step;
     renderer_.uploadLevels(geometry);
     geometryBuilt_ = true;
+    fillDirty_ = true; // los vertices del relleno tambien dependen del origen
     dirty_ = true;
 
     updateTitle();
 }
 
+void Application::refreshFill() {
+    const double upp = camera_.unitsPerPixel();
+    if (!fillDirty_ && upp == fillUpp_) {
+        return; // ni datos ni zoom: nada que re-subir
+    }
+    renderer_.uploadFill(scene::buildRamFillGeometry(layout_, origin_, upp));
+    fillUpp_ = upp;
+    fillDirty_ = false;
+    dirty_ = true;
+}
+
+void Application::updateHover() {
+    const auto world = camera_.screenToWorld(cursorX_, cursorY_, fbWidth_, fbHeight_);
+    const std::int64_t cell = scene::cellIndexAtWorld(layout_.dims(), world.x, world.y);
+    hoverSpan_ = cell < 0 ? -1 : layout_.spanIndexAt(cell);
+}
+
 void Application::updateTitle() {
-    const std::string title =
-        std::format("Cuadrícula 2D — {} filas × {} columnas — paso: {}",
-                    grid_.rows(), grid_.cols(), lodStep_);
+    const double usedGiB = static_cast<double>(layout_.usedPages()) *
+                                   scene::kPageKib / kKibPerGib;
+    const double totalGiB =
+        static_cast<double>(layout_.capacity()) * scene::kPageKib / kKibPerGib;
+    std::string title = std::format(
+        "ramview — {:.2f} / {:.1f} GiB — {} procesos", usedGiB, totalGiB,
+        layout_.spans().size());
+    if (layout_.droppedByCapacity() > 0) {
+        title += std::format(" ({} sin hueco)", layout_.droppedByCapacity());
+    }
+    if (hoverSpan_ >= 0 && static_cast<std::size_t>(hoverSpan_) < layout_.spans().size()) {
+        const auto& span = layout_.spans()[static_cast<std::size_t>(hoverSpan_)];
+        title += std::format(" — {} ({}) — {:.1f} MiB", span.name, span.pid,
+                             static_cast<double>(span.pssKib) / 1024.0);
+    }
     glfwSetWindowTitle(window_.get(), title.c_str());
 }
 
@@ -251,7 +298,7 @@ void Application::handleKey(int key, int action, int mods) {
     if (key == GLFW_KEY_Q) {
         closeSession(ExitReason::Quit);
     } else if (key == GLFW_KEY_C) {
-        closeSession(ExitReason::ReturnToMenu);
+        closeSession(ExitReason::Interrupted);
     }
 }
 
@@ -274,6 +321,13 @@ void Application::handleCursorPos(double x, double y) {
     }
     cursorX_ = x;
     cursorY_ = y;
+    // Hover: solo cambia el titulo (no el framebuffer), pero hay que recalcular
+    // cuando el cursor pasa de un proceso a otro.
+    const auto before = hoverSpan_;
+    updateHover();
+    if (hoverSpan_ != before) {
+        updateTitle();
+    }
 }
 
 void Application::handleScroll(double yOffset) {
@@ -285,6 +339,8 @@ void Application::handleFramebufferSize(int width, int height) {
     fbWidth_ = width;
     fbHeight_ = height;
     dirty_ = true;
+    updateHover(); // el mismo punto de pantalla ahora ve otra celda
+    updateTitle();
 }
 
 } // namespace app

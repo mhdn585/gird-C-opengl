@@ -32,7 +32,7 @@ void Renderer::initialize() {
     }
     glGenVertexArrays(1, &fill_.vao);
     glGenBuffers(1, &fill_.vbo);
-    if (std::getenv("GRID2D_GL_LIMITS") != nullptr) {
+    if (std::getenv("RAMVIEW_GL_LIMITS") != nullptr) {
         GLint elements = 0;
         glGetIntegerv(GL_MAX_ELEMENTS_VERTICES, &elements);
         std::fprintf(stderr, "[GL] MAX_ELEMENTS_VERTICES=%d\n", elements);

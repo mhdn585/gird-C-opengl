@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(grid2d VERSION 1.0 LANGUAGES CXX)
+project(ramview VERSION 1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,30 +18,43 @@ pkg_check_modules(GL   REQUIRED IMPORTED_TARGET gl)
 add_compile_options(-Wall -Wextra -Wpedantic -Werror)
 
 # ---------------------------------------------------------------------------
-# Núcleo sin OpenGL: lógica testeable con CTest (cuadrícula, cámara, CLI).
+# Núcleo sin OpenGL: lógica testeable con CTest (cuadrícula, cámara, LOD,
+# layout RAM).
 # ---------------------------------------------------------------------------
-add_library(grid2d_core STATIC
+add_library(ramview_core STATIC
     src/scene/Grid.cpp
     src/scene/GridLod.cpp
     src/scene/Camera2D.cpp
     src/scene/RamLayout.cpp
-    src/cli/MenuInput.cpp
 )
-target_include_directories(grid2d_core PUBLIC src)
+target_include_directories(ramview_core PUBLIC src)
 
 # ---------------------------------------------------------------------------
-# Aplicación: ventana GLFW + pipeline de render OpenGL.
+# Lector de /proc: son las MISMAS fuentes del subproyecto ramview/ (fase 1 de
+# consola), no una copia — una sola fuente de verdad. ramview/ sigue siendo
+# construible y testeable por sí solo y nunca referencia a la raíz.
 # ---------------------------------------------------------------------------
-add_executable(grid2d
+add_library(ramview_proc STATIC
+    ramview/src/proc/Parse.cpp
+    ramview/src/proc/ProcScanner.cpp
+)
+target_include_directories(ramview_proc PUBLIC ramview/src)
+
+# ---------------------------------------------------------------------------
+# Aplicación: ventana GLFW + pipeline de render OpenGL + sondeo de /proc.
+# ---------------------------------------------------------------------------
+add_executable(ramview
     src/main.cpp
     src/app/Application.cpp
+    src/app/RamPoller.cpp
     src/app/SignalHandler.cpp
     src/render/Shader.cpp
     src/render/Renderer.cpp
 )
-target_link_libraries(grid2d
+target_link_libraries(ramview
     PRIVATE
-        grid2d_core
+        ramview_core
+        ramview_proc
         PkgConfig::GLFW
         PkgConfig::GLEW
         PkgConfig::GL

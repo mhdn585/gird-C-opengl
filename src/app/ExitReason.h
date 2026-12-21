@@ -2,11 +2,13 @@
 
 namespace app {
 
-/// Motivo por el que terminó una sesión de ventana.
+/// Motivo por el que terminó la sesión de ventana. Sin menú terminal, los
+/// tres motivos tienen el mismo efecto (salir); se conservan separados para
+/// los mensajes de despedida y para no mentir sobre qué ocurrió.
 enum class ExitReason {
-    ReturnToMenu, ///< Ctrl+C: cerrar la ventana y volver a preguntar dimensiones.
-    Quit,         ///< Ctrl+Q: terminar el programa por completo.
-    CloseButton,  ///< Botón X de la ventana (se trata como volver al menú).
+    Interrupted,  ///< Ctrl+C (tecla o SIGINT): salir.
+    Quit,         ///< Ctrl+Q: salir.
+    CloseButton,  ///< Botón X de la ventana.
 };
 
 } // namespace app

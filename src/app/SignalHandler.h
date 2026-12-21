@@ -10,8 +10,9 @@ namespace app {
 /// async-signal-safe.
 class SignalHandler {
 public:
-    /// Instala el handler de SIGINT sin SA_RESTART, para que una señal también
-    /// interrumpa el getline del menú de terminal (lecturas bloqueantes).
+    /// Instala el handler de SIGINT sin SA_RESTART: la senal despierta al bucle
+    /// de espera bloqueante (glfwWaitEventsTimeout) de inmediato en lugar de
+    /// dejarlo dormido hasta el siguiente tick.
     static void install();
 
     /// Borra el flag pendiente (llamar al inicio de cada sesión).

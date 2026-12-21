@@ -212,4 +212,19 @@ std::vector<float> buildRamFillGeometry(const RamLayout& layout, const Origin& o
     return out;
 }
 
+std::int64_t cellIndexAtWorld(const GridDims& dims, double x, double y) noexcept {
+    if (dims.cols <= 0 || dims.rows <= 0) {
+        return -1;
+    }
+    const auto col = static_cast<std::int64_t>(std::floor(x));
+    const auto fila = static_cast<std::int64_t>(std::floor(y));
+    if (col < 0 || fila < 0 || col >= dims.cols || fila >= dims.rows) {
+        return -1;  // fuera del mundo de la cuadrícula
+    }
+    // Invertir la fila: la fila grid 0 es la INFERIOR; el layout cuenta desde
+    // arriba, donde vive la página 0 (el proceso más pesado).
+    const auto filaArriba = dims.rows - 1 - fila;
+    return filaArriba * dims.cols + col;
+}
+
 } // namespace scene

@@ -7,8 +7,9 @@ namespace scene {
 
 namespace {
 
-/// Tope practico: por encima de el, la cuadricula ya es solo sus bordes. Coincide
-/// con el maximo de celdas totales admitidas (cli::MenuInput).
+/// Tope practico: por encima de el, la cuadricula ya es solo sus bordes. Son
+/// 2e12 celdas, el techo historico del visor (muy por encima de las 2^27
+/// paginas que alcanza el monitor RAM, pero el LOD es un modulo generico).
 constexpr std::int64_t kStepCeiling = 2'000'000'000'000LL;
 
 constexpr double kRelEps = 1e-9;

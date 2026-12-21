@@ -1,68 +1,86 @@
-/// Cuadrícula 2D interactiva con OpenGL.
+/// ramview: monitor grafico de la RAM del sistema.
 ///
-/// Flujo: menú en terminal (pide alto y ancho) -> sesión de ventana
-/// (pan/zoom) -> Ctrl+C vuelve al menú / Ctrl+Q termina el programa.
+/// La cuadrícula ES la RAM fisica (una celda = una pagina de 4 KiB, leida de
+/// /proc) y cada proceso rellena sus celdas con el color de un mapa de calor
+/// (rojo = mas PSS, azul = menos), ordenados de mayor a menor y de izquierda a
+/// derecha. Pan/zoom como un mapa; los datos se refrescan cada segundo desde
+/// un hilo de sondeo. Requiere root (smaps_rollup de procesos ajenos).
+///
+/// Ctrl+C (o Ctrl+Q, o el boton X) termina el programa: no hay menu.
 
 #include <exception>
+#include <format>
 #include <iostream>
 
+#include <unistd.h>
+
 #include "app/Application.h"
-#include "app/ExitReason.h"
+#include "app/RamPoller.h"
 #include "app/SignalHandler.h"
-#include "cli/MenuInput.h"
 #include "scene/Grid.h"
+#include "scene/RamLayout.h"
 
 namespace {
 
-void printControlsHint() {
-    std::cout << "  - Arrastra con el botón izquierdo para moverte por la cuadrícula.\n"
-                 "  - Rueda del ratón: scroll arriba acerca, scroll abajo aleja.\n"
-                 "  - Las líneas se deciman al alejarse (LOD) para no fundirse.\n"
-                 "  - Ctrl+C: vuelve a este menú.   Ctrl+Q: sale del programa.\n";
+void printHint() {
+    std::cout << "  - Arrastra con el boton izquierdo para moverte; rueda para zoom.\n"
+                 "  - El titulo muestra el proceso bajo el cursor.\n"
+                 "  - Ctrl+C o Ctrl+Q: salir.\n";
 }
 
 } // namespace
 
 int main() {
+    if (::geteuid() != 0) {
+        std::fprintf(stderr,
+                     "ramview necesita permisos de root: los campos Pss de\n"
+                     "/proc/<pid>/smaps_rollup solo son legibles para el dueno\n"
+                     "del proceso o con CAP_SYS_PTRACE.\n"
+                     "Ejecuta: sudo ./build/ramview\n");
+        return 1;
+    }
+
     app::SignalHandler::install();
 
     if (!app::Application::initializeGLFW()) {
         std::cerr << "Error: no se pudo inicializar GLFW. Este programa necesita una "
-                     "sesión gráfica (X11 o Wayland).\n";
+                     "sesion grafica (X11 o Wayland).\n";
         return 1;
     }
 
     int exitCode = 0;
-    {
-        cli::MenuInput menu;
-        try {
-            while (true) {
-                std::cout << "\n=== Cuadrícula 2D (OpenGL) ===\n"
-                             "Introduce las dimensiones de la cuadrícula ('q' para salir):\n";
-                printControlsHint();
-
-                const auto dimensions = menu.readDimensions();
-                if (!dimensions) {
-                    break; // 'q', EOF o Ctrl+C en el menú: terminar el programa
-                }
-
-                const scene::Grid grid{dimensions->rows, dimensions->cols};
-                std::cout << "\nAbriendo ventana: " << grid.rows() << " filas x " << grid.cols()
-                          << " columnas...\n";
-
-                app::Application application{grid};
-                if (application.run() == app::ExitReason::Quit) {
-                    break; // Ctrl+Q
-                }
-                // Ctrl+C o botón X: volver al menú y volver a preguntar.
-            }
-        } catch (const std::exception& error) {
-            std::cerr << "\nError: " << error.what() << '\n';
-            exitCode = 1;
+    try {
+        app::RamPoller poller;
+        auto snapshot = poller.scanOnce();
+        if (snapshot.memTotalKib == 0) {
+            throw std::runtime_error("no se pudo leer MemTotal de /proc/meminfo");
         }
+        if (snapshot.procs.empty()) {
+            throw std::runtime_error("/proc no devolvio ningun proceso legible");
+        }
+
+        const auto capacity = scene::capacityForMemKib(snapshot.memTotalKib);
+        const auto dims = scene::gridDimsForCapacity(capacity);
+        const scene::Grid grid{dims.rows, dims.cols};
+
+        std::cout << std::format(
+            "\nramview: {} KiB de RAM -> {} paginas de 4 KiB ({} x {} celdas)\n",
+            snapshot.memTotalKib, capacity, dims.rows, dims.cols);
+        if (snapshot.memTotalKib > scene::kMaxRamKib) {
+            std::cout << std::format(
+                "  (la maquina tiene mas de 512 GiB: la vista se recorta al techo)\n");
+        }
+        printHint();
+        std::cout << "\n" << std::flush;
+
+        poller.start();
+        app::Application application{grid, poller, std::move(snapshot)};
+        application.run(); // sin menu: cualquier motivo de salida termina
+    } catch (const std::exception& error) {
+        std::cerr << "\nError: " << error.what() << '\n';
+        exitCode = 1;
     }
 
     app::Application::shutdownGLFW();
-    std::cout << "\nPrograma finalizado.\n";
     return exitCode;
 }
