@@ -3,9 +3,10 @@
 Ventana OpenGL que representa la **memoria RAM física de la máquina como una
 cuadrícula**: cada celda es una **página de 4 KiB**. Los procesos del sistema
 se leen de `/proc` (métrica **PSS**), se ordenan de mayor a menor consumo y van
-**rellenando celdas de izquierda a derecha, desde arriba**, con el color de un
-mapa de calor (rojo = el más pesado, azul = los más ligeros). Los datos se
-refrescan **cada segundo**.
+**rellenando celdas en bandas verticales de izquierda a derecha** (cada columna
+se llena de arriba a abajo, y las columnas avanzan hacia la derecha), con el
+color de un mapa de calor (rojo = el más pesado, azul = los más ligeros). Los
+datos se refrescan **cada segundo**.
 
 > Este programa es la evolución de la cuadrícula 2D interactiva (`grid2d`):
 > el visor genérico fue la base tecnológica; aquí la cuadrícula deja de ser un
@@ -24,13 +25,14 @@ refrescan **cada segundo**.
   rama de excepción por contrato y no se ejecutan nunca con `/proc` real.
 - **Orden de pintado**: procesos ordenados por PSS descendente (empate: pid
   ascendente, para que el título no baraje procesos gemelos entre refescos).
-  El más pesado ocupa las primeras celdas, arriba a la izquierda.
+  El más pesado ocupa la columna más a la izquierda, arrancando arriba.
 - **Mapa de calor (jet)**: normalización lineal `pss / pss_máximo`; el máximo
   es siempre rojo intenso y los demás caen en proporción
   (azul → cian → verde → amarillo → rojo).
 - **Relleno por rectángulos contiguos**: cada proceso es un intervalo de
   celdas, y un intervalo se descompone en como mucho 3 rectángulos
-  (cabecera + bloque de filas completas + pie). Con ~500 procesos son ~1500
+  (columna izquierda parcial + bloque de columnas completas + columna derecha
+  parcial). Con ~500 procesos son ~1500
   quads: el mapa de calor entero cuesta una fracción de lo que costaba el
   relleno aleatorio celda a celda.
 - **El relleno nunca desaparece al alejar**: si un lado de un rectángulo mide
@@ -139,8 +141,9 @@ ramview/src/proc/  Parse, ProcScanner               ← fase 1 (compartida, no c
    - cada proceso recibe su intervalo contiguo `[firstCell, lastCell)` y su
      color `heatColor(pss / maxPss)`.
 3. `scene::buildRamFillGeometry(layout, origin, upp)`: cada intervalo se
-   descompone en ≤3 `CellRect` (fila-mayor desde arriba, con la inversión
-   `fila = rows-1-filaArriba`), cada rectángulo se emite como dos triángulos
+   descompone en ≤3 `CellRect` (columna-mayor: `col = idx/rows`,
+   `filaArriba = idx%rows`, con la inversión `fila = rows-1-filaArriba`), cada
+   rectángulo se emite como dos triángulos
    CCW con color intercalado `(x, y, r, g, b)`, extendido a 1 px mínimo si el
    zoom lo hace sub-píxel, y del proceso más liviano al más pesado.
 4. `Renderer::uploadFill()` sube el VBO coloreado (atributo 0 = vec2 posición,

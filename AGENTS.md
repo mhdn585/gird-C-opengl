@@ -76,12 +76,14 @@ sudo ./build/ramview                                  # app: root + sesión grá
   recorta, los siguientes se descartan (`droppedByCapacity`).
 - **Contigüidad**: spans ordenados desc por PSS (empate: pid asc — estabilidad
   del hover entre refescos), sin huecos ni solapes desde la celda 0. La celda
-  k-ésima está en **orden fila-mayor desde ARRIBA** (`fila = rows-1-filaArriba`
-  en `spanRects`/`cellIndexAtWorld`: la página 0 arriba-izquierda). No cambiar
-  el sentido sin ajustar las tres funciones a la vez.
-- **≤3 rectángulos por span** (cabecera + bloque de filas completas como UN
-  rect + pie). Emitir el bloque fila a fila reventaría el presupuesto en grids
-  de miles de filas.
+  k-ésima está en **orden COLUMNA-mayor** (`col = idx/rows`, `filaArriba =
+  idx%rows`, `fila = rows-1-filaArriba` en `spanRects`/`cellIndexAtWorld`: la
+  página 0 arriba-izquierda, cada columna se llena de arriba a abajo y las
+  columnas avanzan de izquierda a derecha → **bandas verticales**). No cambiar
+  el sentido sin ajustar las dos funciones a la vez (deben ser inversas).
+- **≤3 rectángulos por span** (columna izquierda parcial + bloque de columnas
+  completas como UN rect + columna derecha parcial). Emitir el bloque columna a
+  columna reventaría el presupuesto en grids de miles de columnas.
 - **El relleno nunca desaparece al alejar** (regla heredada, mecanismo nuevo):
   cada lado de rectángulo se extiende a `unitsPerPixel` exacto si mide < 1 px
   (`buildRamFillGeometry`), y los spans se emiten del **más liviano al más
