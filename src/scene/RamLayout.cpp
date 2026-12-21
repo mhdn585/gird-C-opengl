@@ -165,4 +165,51 @@ std::vector<CellRect> spanRects(const ProcessSpan& span, const GridDims& dims) n
     return rects;
 }
 
+std::vector<float> buildRamFillGeometry(const RamLayout& layout, const Origin& origin,
+                                        double unitsPerPixel) {
+    std::vector<float> out;
+    const auto& spans = layout.spans();
+    out.reserve(spans.size() * 3u * 18u);  // <=3 rects x 6 verts x 5 floats
+
+    const double upp = unitsPerPixel > 0.0 ? unitsPerPixel : 0.0;
+    // Emision del mas liviano al mas pesado: al solaparse por el clamp de 1 px
+    // gana el proceso grande (lo que se pinta ultimo queda arriba).
+    for (auto it = spans.rbegin(); it != spans.rend(); ++it) {
+        const ProcessSpan& span = *it;
+        const float r = static_cast<float>(span.color.r) / 255.0f;
+        const float g = static_cast<float>(span.color.g) / 255.0f;
+        const float b = static_cast<float>(span.color.b) / 255.0f;
+        for (const CellRect& rect : spanRects(span, layout.dims())) {
+            double x0 = static_cast<double>(rect.col0) - origin.x;
+            double x1 = static_cast<double>(rect.col1 + 1) - origin.x;
+            double y0 = static_cast<double>(rect.fila0) - origin.y;
+            double y1 = static_cast<double>(rect.fila1 + 1) - origin.y;
+            // Minimo 1 px de lado: el rectangulo sub-pixel se extiende hasta
+            // upp unidades (1 px justo) y nunca desaparece al alejar.
+            if (x1 - x0 < upp) {
+                x1 = x0 + upp;
+            }
+            if (y1 - y0 < upp) {
+                y1 = y0 + upp;
+            }
+            const auto vertex = [&](float x, float y) {
+                out.insert(out.end(), {x, y, r, g, b});
+            };
+            // Dos triangulos CCW (v0,v1,v2 + v0,v2,v3), orden circular igual
+            // que el relleno historico: GL_QUADS no existe en core 3.3.
+            const auto fx0 = static_cast<float>(x0);
+            const auto fx1 = static_cast<float>(x1);
+            const auto fy0 = static_cast<float>(y0);
+            const auto fy1 = static_cast<float>(y1);
+            vertex(fx0, fy0);
+            vertex(fx1, fy0);
+            vertex(fx1, fy1);
+            vertex(fx0, fy0);
+            vertex(fx1, fy1);
+            vertex(fx0, fy1);
+        }
+    }
+    return out;
+}
+
 } // namespace scene

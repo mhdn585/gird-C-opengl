@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "scene/GridLod.h"  // Origin (el relleno se rebasa igual que las líneas)
+
 namespace scene {
 
 // ---------------------------------------------------------------------------
@@ -145,5 +147,21 @@ struct CellRect {
 /// sin necesidad del sistema de anclas hash del relleno aleatorio.
 [[nodiscard]] std::vector<CellRect> spanRects(const ProcessSpan& span,
                                               const GridDims& dims) noexcept;
+
+/// Triángulos del relleno RAM: vértices INTERCALADOS (x0,y0,r0,g0,b0,...) con
+/// 5 floats por vértice, relativos a `origin` (rebasing igual que las líneas);
+/// dos triángulos CCW por rectángulo de spanRects, con el color del span
+/// (0-255 normalizado a 0-1).
+///
+/// Regla de visibilidad heredada del proyecto (el relleno NUNCA desaparece al
+/// alejar): si un lado del rectángulo mide menos de 1 píxel en pantalla
+/// (longitud < `unitsPerPixel`), se extiende hasta `unitsPerPixel` exacto. El
+/// desbordamiento resultante sobre vecinos se resuelve por apilado: los spans
+/// se emiten del más LIVIANO al más PESADO para que al pintar por encima
+/// gane siempre el proceso grande (el orden de spans en el layout es el
+/// inverso del de emisión).
+[[nodiscard]] std::vector<float> buildRamFillGeometry(const RamLayout& layout,
+                                                      const Origin& origin,
+                                                      double unitsPerPixel);
 
 } // namespace scene

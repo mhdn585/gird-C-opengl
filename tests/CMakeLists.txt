@@ -33,3 +33,7 @@ add_test(NAME heatmap COMMAND test_heatmap)
 add_executable(test_fillrects test_fillrects.cpp)
 target_link_libraries(test_fillrects PRIVATE grid2d_core)
 add_test(NAME fillrects COMMAND test_fillrects)
+
+add_executable(test_fillgeom test_fillgeom.cpp)
+target_link_libraries(test_fillgeom PRIVATE grid2d_core)
+add_test(NAME fillgeom COMMAND test_fillgeom)
