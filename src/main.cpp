@@ -8,9 +8,11 @@
 ///
 /// Ctrl+C (o Ctrl+Q, o el boton X) termina el programa: no hay menu.
 
+#include <cstdlib>
 #include <exception>
 #include <format>
 #include <iostream>
+#include <string>
 
 #include <unistd.h>
 
@@ -31,7 +33,17 @@ void printHint() {
 } // namespace
 
 int main() {
-    if (::geteuid() != 0) {
+    // Hooks de prueba (usados por la verificacion e2e sin sudo):
+    //  - RAMVIEW_PROC_ROOT=<dir>: escanea un arbol /proc falso (misma inyeccion
+    //    que los tests de la fase 1).
+    //  - RAMVIEW_ALLOW_NONROOT=1: omite el chequeo de root; sin el, solo se
+    //    veran los procesos del propio usuario (smaps_rollup ajeno = EACCES).
+    const bool nonrootTest = std::getenv("RAMVIEW_ALLOW_NONROOT") != nullptr;
+    const char* procRootEnv = std::getenv("RAMVIEW_PROC_ROOT");
+    const std::string procRoot = procRootEnv != nullptr ? procRootEnv : "/proc";
+    const bool customProcRoot = procRootEnv != nullptr;
+
+    if (!customProcRoot && !nonrootTest && ::geteuid() != 0) {
         std::fprintf(stderr,
                      "ramview necesita permisos de root: los campos Pss de\n"
                      "/proc/<pid>/smaps_rollup solo son legibles para el dueno\n"
@@ -50,7 +62,7 @@ int main() {
 
     int exitCode = 0;
     try {
-        app::RamPoller poller;
+        app::RamPoller poller(procRoot);
         auto snapshot = poller.scanOnce();
         if (snapshot.memTotalKib == 0) {
             throw std::runtime_error("no se pudo leer MemTotal de /proc/meminfo");
