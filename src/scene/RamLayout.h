@@ -80,9 +80,10 @@ struct RamProcess {
 };
 
 /// Intervalo de celdas contiguo que ocupa un proceso. La celda k-ésima de la
-/// grid (orden fila-mayor, fila 0 ARRIBA, izquierda->derecha) es la página
-/// k-ésima de la memoria asignada: el proceso más pesado arranca en la celda
-/// 0. firstCell inclusivo, lastCell exclusivo; pages == lastCell - firstCell.
+/// grid (orden COLUMNA-mayor: cada columna se llena de arriba a abajo, y las
+/// columnas avanzan de izquierda a derecha) es la página k-ésima de la memoria
+/// asignada: el proceso más pesado arranca en la celda 0 (esquina SUPERIOR
+/// izquierda). firstCell inclusivo, lastCell exclusivo; pages == last-first.
 struct ProcessSpan {
     std::int64_t pid = 0;
     std::string name;
@@ -116,7 +117,7 @@ public:
     [[nodiscard]] const std::vector<ProcessSpan>& spans() const noexcept { return spans_; }
 
     /// Índice dentro de spans() del proceso dueño de la celda `cell`
-    /// (orden fila-mayor desde arriba), o -1 si la celda está libre.
+    /// (orden columna-mayor), o -1 si la celda está libre.
     /// Búsqueda binaria: los spans están ordenados y son contiguos.
     [[nodiscard]] std::int64_t spanIndexAt(std::int64_t cell) const noexcept;
 
@@ -130,8 +131,9 @@ private:
 };
 
 /// Rectángulo de celdas [col0..col1] x [fila0..fila1], inclusive, en
-/// coordenadas de la grid (fila 0 = ABAJO, como scene::Grid; el layout
-/// invierte porque rellena desde arriba).
+/// coordenadas de la grid (fila 0 = ABAJO, como scene::Grid; el layout cuenta
+/// cada columna desde arriba, así que la celda 0 es la esquina superior-
+/// izquierda).
 struct CellRect {
     std::int64_t col0 = 0;
     std::int64_t col1 = -1;
@@ -139,12 +141,13 @@ struct CellRect {
     std::int64_t fila1 = -1;
 };
 
-/// Descompone un intervalo de celdas contiguas en como máximo TRES
-/// rectángulos: cabecera parcial de su primera fila, bloque central de filas
-/// completas (un solo rectángulo, no uno por fila: una grid de 512 GiB tiene
-/// miles de filas), y pie parcial de su última fila. Base del relleno con
-/// color del monitor RAM: ~500 procesos == ~1500 rectángulos == 3000 quads,
-/// sin necesidad del sistema de anclas hash del relleno aleatorio.
+/// Descompone un intervalo de celdas contiguas (orden COLUMNA-mayor: cada
+/// columna llena de arriba a abajo, columnas de izquierda a derecha) en como
+/// máximo TRES rectángulos: columna izquierda parcial, bloque central de
+/// columnas completas (un solo rectángulo, no uno por columna: una grid de
+/// 512 GiB tiene miles de columnas), y columna derecha parcial. Base del
+/// relleno con color del monitor RAM: ~500 procesos == ~1500 rectángulos ==
+/// 3000 quads, sin el sistema de anclas hash del relleno aleatorio heredado.
 [[nodiscard]] std::vector<CellRect> spanRects(const ProcessSpan& span,
                                               const GridDims& dims) noexcept;
 
@@ -164,9 +167,10 @@ struct CellRect {
                                                       const Origin& origin,
                                                       double unitsPerPixel);
 
-/// Índice de celda (orden fila-mayor desde ARRIBA, como usa el layout) de un
-/// punto del mundo, o -1 si cae fuera de la grid. `floor` en double: a escala
-/// de paginas (<= 2^27) sigue siendo exacto. Sirve para el hover del título.
+/// Índice de celda (orden COLUMNA-mayor: col*rows + posición desde arriba,
+/// como usa el layout) de un punto del mundo, o -1 si cae fuera de la grid.
+/// `floor` en double: a escala de paginas (<= 2^27) sigue siendo exacto.
+/// Debe ser el inverso exacto de spanRects o el hover del título mentiría.
 [[nodiscard]] std::int64_t cellIndexAtWorld(const GridDims& dims, double x,
                                             double y) noexcept;
 

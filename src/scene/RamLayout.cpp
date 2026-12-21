@@ -128,39 +128,39 @@ std::vector<CellRect> spanRects(const ProcessSpan& span, const GridDims& dims) n
     if (span.pages <= 0 || dims.cols <= 0 || dims.rows <= 0) {
         return rects;
     }
-    const std::int64_t c = dims.cols;
+    const std::int64_t r = dims.rows;
     const std::int64_t first = span.firstCell;
     const std::int64_t last = span.lastCell;  // exclusivo
-    // El layout rellena desde la fila SUPERIOR: la fila-0-de-layout es la
-    // ultima de la grid (fila = rows-1). Esta lambda hace la inversion.
-    auto filaDe = [r = dims.rows](std::int64_t filaArriba) noexcept {
+    // El layout avanza de IZQUIERDA a DERECHA: la celda k vive en la columna
+    // k/rows y, dentro de ella, en la posicion (k%rows) contada desde ARRIBA.
+    // La fila grid 0 es la inferior: esta lambda invierte la posicion.
+    auto filaDe = [r](std::int64_t filaArriba) noexcept {
         return r - 1 - filaArriba;
     };
 
-    const std::int64_t filaTop = first / c;
-    const std::int64_t filaBottom = (last - 1) / c;
-    const std::int64_t colFirst = first % c;
-    const std::int64_t colLast = (last - 1) % c;
+    const std::int64_t colFirst = first / r;
+    const std::int64_t colLast = (last - 1) / r;
+    const std::int64_t arribaFirst = first % r;
+    const std::int64_t arribaLast = (last - 1) % r;
 
-    if (filaTop == filaBottom) {
-        rects.push_back({colFirst, colLast, filaDe(filaTop), filaDe(filaTop)});
+    if (colFirst == colLast) {
+        rects.push_back({colFirst, colFirst, filaDe(arribaLast), filaDe(arribaFirst)});
         return rects;
     }
-    // Cabecera: primera fila, del colFirst al borde derecho.
-    if (colFirst != 0) {
-        rects.push_back({colFirst, c - 1, filaDe(filaTop), filaDe(filaTop)});
+    // Columna izquierda parcial: desde arribaFirst hasta el fondo de la columna.
+    if (arribaFirst != 0) {
+        rects.push_back({colFirst, colFirst, 0, filaDe(arribaFirst)});
     }
-    // Bloque central: filas completas, UN rectangulo (incluye las filas
-    // superiores/enteras cuando empiezan o terminan en borde).
-    const std::int64_t firstFull = (colFirst == 0) ? filaTop : filaTop + 1;
-    const std::int64_t lastFull = (colLast == c - 1) ? filaBottom : filaBottom - 1;
-    if (firstFull <= lastFull) {
-        // Ojo con la inversion: ultima fila visual arriba = menor `fila`.
-        rects.push_back({0, c - 1, filaDe(lastFull), filaDe(firstFull)});
+    // Bloque central: columnas completas, UN rectangulo (incluye las columnas
+    // enteras cuando empiezan o terminan en borde).
+    const std::int64_t firstFullCol = (arribaFirst == 0) ? colFirst : colFirst + 1;
+    const std::int64_t lastFullCol = (arribaLast == r - 1) ? colLast : colLast - 1;
+    if (firstFullCol <= lastFullCol) {
+        rects.push_back({firstFullCol, lastFullCol, 0, r - 1});
     }
-    // Pie: ultima fila, desde el borde izquierdo hasta colLast.
-    if (colLast != c - 1) {
-        rects.push_back({0, colLast, filaDe(filaBottom), filaDe(filaBottom)});
+    // Columna derecha parcial: desde el techo hasta arribaLast.
+    if (arribaLast != r - 1) {
+        rects.push_back({colLast, colLast, filaDe(arribaLast), r - 1});
     }
     return rects;
 }
@@ -221,10 +221,11 @@ std::int64_t cellIndexAtWorld(const GridDims& dims, double x, double y) noexcept
     if (col < 0 || fila < 0 || col >= dims.cols || fila >= dims.rows) {
         return -1;  // fuera del mundo de la cuadrícula
     }
-    // Invertir la fila: la fila grid 0 es la INFERIOR; el layout cuenta desde
-    // arriba, donde vive la página 0 (el proceso más pesado).
+    // Invertir la fila: la fila grid 0 es la INFERIOR; el layout cuenta cada
+    // columna desde ARRIBA, donde vive la página 0 (el proceso más pesado).
+    // Orden columna-mayor: la columna avanza de izquierda a derecha.
     const auto filaArriba = dims.rows - 1 - fila;
-    return filaArriba * dims.cols + col;
+    return col * dims.rows + filaArriba;
 }
 
 } // namespace scene
