@@ -169,14 +169,14 @@ cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test
 - El original byte-a-byte vive en el tag `grid2d-final` (`af58a18`); el
   directorio es la copia navegable.
 
-## 2d>3d/ — ZONA CONGELADA: no tocar, no leer, no preguntar
+## 2d>3d/ — trackeado pero LATENTE: no tocar, no desarrollar
 
-- Experimento futuro del usuario (HTML + Three.js) que se desarrollará SOLO
-  cuando él dé la orden explícita. Hasta entonces, para los agentes no existe:
-  NO modificar nada ahí dentro, NO leer sus archivos al explorar el repo, NO
-  proponer cambios/integraciones sobre él, NO preguntarle al usuario sobre él,
-  NO commitearlo TODAVÍA. Está sin trackear por ahora, no excluido: cuando el
-  usuario dé la orden, se trabaja ahí y se comitea normal. NO añadirlo al
-  `.gitignore` (no es basura de build, es código futuro).
-- Única excepción: el nombre lleva `>`, así que si algún comando necesita
-  mencionarlo, citar SIEMPRE (`'2d>3d'`) o bash lo toma como redirección.
+- Experimento del usuario (demo HTML + Three.js, `cubo2d-a-3d.html`) que ya es
+  parte del repo (commit `5cdb1d2`), pero cuyo desarrollo se activará SOLO
+  cuando él dé la orden explícita. Hasta entonces, para los agentes sigue sin
+  existir: NO modificar nada ahí dentro, NO leer sus archivos al explorar el
+  repo, NO proponer cambios/integraciones sobre él, NO preguntarle al usuario
+  sobre él.
+- Única excepción práctica: el nombre lleva `>`, así que si algún comando
+  necesita mencionarlo, citar SIEMPRE (`'2d>3d'`) o bash lo toma como
+  redirección.
