@@ -1,0 +1,72 @@
+#pragma once
+
+#include "scene/CamPose.h"
+
+namespace scene {
+
+/// Etapas de la demo: DosD = etapa 1, Transicion = etapa 2 (tumbado +
+/// extrusion automaticos), Cubo = etapa 3 (rotacion con el raton).
+enum class Etapa { DosD, Transicion, Cubo };
+
+enum class FaseSecuencia { Ninguna, Tumbado, Extrusion };
+
+/// Curva de la demo: p < 0.5 ? 2p^2 : 1 - (-2p + 2)^2 / 2.
+[[nodiscard]] double easeInOutQuad(double p);
+
+/// Transformadas visibles derivadas del estado de la secuencia.
+/// Escala/plano/box mapean 1:1 los objetos LineSegments del HTML.
+struct EstadoEscena {
+    double rotGrupoX = 0.0;   // giro del grupo durante el tumbado (-pi/2 * e)
+    double rotGrupoY = 0.0;   // lo inyecta la app desde Rotacion en etapa 3
+    double rotPlanoX = 0.0;   // el plano se tumba sobre si mismo tras el handoff
+    double escalaCajaY = 0.001;  // caja BoxGeometry(2,1,2): alto base 1
+    double posCajaY = 0.0;    // extrusion hacia abajo: -altura/2
+    bool planoVisible = true;
+    bool cajaVisible = false;
+};
+
+/// State machine de la secuencia automatica (iniciarSecuencia +
+/// actualizarSecuencia del HTML), pura y sin reloj: la app pasa dt.
+class Secuencia {
+public:
+    static constexpr double kDurTumbado = 0.9;    // s
+    static constexpr double kDurExtrusion = 1.2;  // s
+
+    explicit Secuencia(const ConfDemo& conf) : conf_(conf) {}
+
+    /// config de ventana/resize.
+    void setConf(const ConfDemo& conf) noexcept { conf_ = conf; }
+    [[nodiscard]] const ConfDemo& conf() const noexcept { return conf_; }
+
+    /// Click del boton (la app lo ignora si bloqueada(); igual que el HTML).
+    /// Etapa 1 -> inicia secuencia; etapa 3 -> reinicia a etapa 1.
+    void clic();
+
+    /// Avanza la secuencia (no-op fuera de Transicion). Un tick solo puede
+    /// completar UNA fase, como el bucle de la demo.
+    void tick(double dt);
+
+    [[nodiscard]] Etapa etapa() const noexcept { return etapa_; }
+    [[nodiscard]] FaseSecuencia fase() const noexcept { return fase_; }
+    /// Mientras dura la transicion el boton queda bloqueado y la rotacion por
+    /// arrastre no se aplica (enTransicion || secuenciaActiva del HTML).
+    [[nodiscard]] bool bloqueada() const noexcept { return etapa_ == Etapa::Transicion; }
+
+    [[nodiscard]] const EstadoEscena& estado() const noexcept { return est_; }
+
+    /// Progreso [0,1] de la camara (0 = pose frontal, 1 = pose 3D).
+    [[nodiscard]] double progresoCamara() const noexcept;
+    [[nodiscard]] Pose camara() const;
+
+private:
+    void configurarEtapa1() noexcept;
+
+    ConfDemo conf_{};
+    Etapa etapa_ = Etapa::DosD;
+    FaseSecuencia fase_ = FaseSecuencia::Ninguna;
+    double tTumbado_ = 0.0;
+    double tExtrusion_ = 0.0;
+    EstadoEscena est_{};
+};
+
+} // namespace scene
