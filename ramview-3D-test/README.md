@@ -38,7 +38,7 @@ cmake --build ramview-3D-test/build-san -j && ctest --test-dir ramview-3D-test/b
 del botón viven en el título de la ventana** (OpenGL core no tiene texto sin
 atlante de fuentes; ver desviaciones).
 
-## Matemática fiel a la demo
+## Matemática: fidelidad a la demo y desviaciones intencionales
 
 - Cámara: perspectiva fov 45°, near 0,1, far 1000; `up = (0,1,0)`; orden de
   Euler `XYZ` de Three.js (matriz = Rx·Ry·Rz) para el grupo.
@@ -47,12 +47,18 @@ atlante de fuentes; ver desviaciones).
   (lo fija `test_pose`: `lado · pxPorUnidad == 220`).
 - `offY = (H/2 − cy)/pxPorUnidad = 40·LADO/TAM` — invariante al tamaño de
   ventana: el cuadrado siempre queda 40 px sobre el centro.
-- Easing de ambas fases: `easeInOutQuad`; la cámara sube `6·e` unidades durante
-  el tumbado (pose frontal → pose 3D, pitch ≈ 37°).
-- Extrusión: la caja nace achatada (`scale.y = 0,001`) y crece hacia abajo
-  (`position.y = −altura/2`): la tapa superior queda donde estaba el plano.
+- Easing de ambas fases: `easeInOutQuad`; la cámara sube `3·e` unidades durante
+  el tumbado (pose frontal → pose 3D, pitch ≈ 21° a 720p). El HTML usa altura 6:
+  se bajó deliberadamente a 3 para ver la extrusión hacia arriba en ángulo raso.
+- Extrusión: la caja nace achatada (`scale.y = 0,001`) y crece hacia **arriba**
+  (`position.y = +altura/2`): su cara inferior queda clavada en y=0, donde está
+  el plano — el cuadrado es la **base** del cubo. (El HTML la hacía colgar hacia
+  abajo con la tapa fija; corrección pedida explícitamente, no revertir citando
+  la demo.)
 - Rotación etapa 3: el cubo **no** rota solo; arrastre con sensibilidad
-  0,008 rad/px, límite de X ±π/2 y suavizado `min(1, dt·12)` por frame.
+  0,008 rad/px, límite de X ±π/2 y suavizado `min(1, dt·12)` por frame. El
+  pivote es el centro geométrico del cubo (modelo `T·G·S` en vez de `G·T·S`
+  del HTML): gira sobre sí y la base se despega del suelo al inclinarlo.
 
 ## Estructura
 
@@ -83,4 +89,7 @@ Patrón del repo: ventana localizada **por PID** (`xdotool search --pid`),
 captura con `xwd -out` y análisis de píxeles sobre PPM. En etapa 1 el contorno
 del cuadrado mide 220 ± 1 px centrado en (W/2, H/2 − 40) (líneas a coberturas
 MSAA ~50 %: medir con umbral < 130), la píldora mide 250 px, y los títulos de
-las tres etapas salen del HTML al pie de la letra.
+las tres etapas salen del HTML al pie de la letra. Firma de la extrusión
+corregida: en etapa 3 el bbox de líneas queda **por encima de la fila del
+suelo** (~H/2; centroides ±180 px más alto que el antiguo cubo colgante) y un
+arrastre mueve el centroide solo pocos píxeles (pivote central).

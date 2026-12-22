@@ -199,13 +199,16 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   ramview-3D-test/build && cmake --build ramview-3D-test/build -j && ctest
   --test-dir ramview-3D-test/build` (4 suites: mat4, pose, secuencia,
   rotacion). Ejecutable sin root: `./ramview-3D-test/build/ramview-3D-test`.
-- El comportamiento lo dicta el HTML: cuadrado de 220 px exactos en frente
-  (`d = LADO·H/(TAM·2·tan(fov/2))`, identidad fijada por `test_pose`), tumbado
-  (0,9 s) con cámara subiendo `6·e` → extrusión (1,2 s, `pos.y = −altura/2`,
-  tapa superior fija), `easeInOutQuad`, Euler orden `XYZ` de Three.js
-  (Rx·Ry·Rz), arrastre 0,008 rad/px con clamp ±π/2 y lerp `min(1, dt·12)`.
-  Cualquier "simplificación" de esas fórmulas/tiempos rompe la fidelidad:
-  consultar la demo antes de cambiarlas.
+- El comportamiento lo dicta el HTML, SALVO tres desviaciones intencionales
+  (pedidas explícitamente — NO revertirlas citando la demo): la extrusión es
+  hacia **arriba** con la base fija (`pos.y = +altura/2`, el cuadrado es la
+  cara inferior), la cámara 3D sube `3·e` (no `6·e`) y la rotación de etapa 3
+  pivota en el centro del cubo (`T·G·S`, no `G·T·S`). Lo demás: cuadrado de
+  220 px exactos en frente (`d = LADO·H/(TAM·2·tan(fov/2))`, identidad fijada
+  por `test_pose`), tumbado (0,9 s) → extrusión (1,2 s), `easeInOutQuad`,
+  Euler orden `XYZ` de Three.js (Rx·Ry·Rz), arrastre 0,008 rad/px con clamp
+  ±π/2 y lerp `min(1, dt·12)`. Cualquier "simplificación" de esas
+  fórmulas/tiempos rompe la fidelidad: consultar la demo antes de cambiarlas.
 - Sin texto en pantalla: la píldora blanca (250×52 px, abajo-centro) es el
   botón y la etiqueta de etapa va en el TÍTULO de la ventana; desviaciones
   completas en `ramview-3D-test/README.md`.
