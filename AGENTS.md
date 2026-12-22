@@ -67,6 +67,10 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   GUI es `build/ramview` (raíz); `ramview/build/ramview` es la fase 1 de
   consola. El `ramview_core` de la raíz = `src/scene/`; el de `ramview/` =
   proc + report.
+- `grid2d/src/` duplica nombres de archivo Y símbolos de la raíz (`Grid.cpp`,
+  `Camera2D.cpp`, `Application.cpp`, `stepFor`…): un grep topa ahí primero y se
+  puede editar el legado por error. Los hits en `grid2d/` son código muerto
+  salvo que la tarea mencione explícitamente el snapshot; editar solo `src/`.
 - Includes relativos a `src/` (`#include "scene/RamLayout.h"`); los de proc/
   relativos a `ramview/src/` (`#include "proc/ProcScanner.h"`).
 - Shaders embebidos como raw strings en `src/render/BuiltinShaders.h` — no hay
