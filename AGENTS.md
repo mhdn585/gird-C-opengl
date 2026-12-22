@@ -27,6 +27,7 @@ ctest --test-dir build -R fillgeom -V                # single suite
 cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   # ASan+UBSan
 sudo ./build/ramview                                  # app: root + sesión gráfica
 cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test-dir grid2d/build  # snapshot legado, aislado (5 suites)
+cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-test/build -j && ctest --test-dir ramview-3D-test/build   # demo 2d→3d, aislado (4 suites)
 ```
 
 - Si `build-san/` no existe: `cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug
@@ -155,6 +156,7 @@ cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test
   cambia solo entre capturas (uso de RAM fluctúa).
 - Verificación mínima de una sesión: `build/` y `build-san/` verdes (9 suites),
   `ramview/` aislado verde (3 suites), y una captura e2e analizada por píxeles.
+  Si se tocó la demo: `ramview-3D-test/` aislado verde (4 suites) con su e2e.
 
 ## Git
 
@@ -178,14 +180,30 @@ cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test
 - El original byte-a-byte vive en el tag `grid2d-final` (`af58a18`); el
   directorio es la copia navegable.
 
-## 2d>3d/ — trackeado pero LATENTE: no tocar, no desarrollar
+## 2d>3d/ — solo REFERENCIA HTML congelada (el port vive en ramview-3D-test/)
 
-- Experimento del usuario (demo HTML + Three.js, `cubo2d-a-3d.html`) que ya es
-  parte del repo (commit `5cdb1d2`), pero cuyo desarrollo se activará SOLO
-  cuando él dé la orden explícita. Hasta entonces, para los agentes sigue sin
-  existir: NO modificar nada ahí dentro, NO leer sus archivos al explorar el
-  repo, NO proponer cambios/integraciones sobre él, NO preguntarle al usuario
-  sobre él.
-- Única excepción práctica: el nombre lleva `>`, así que si algún comando
-  necesita mencionarlo, citar SIEMPRE (`'2d>3d'`) o bash lo toma como
+- Demo Three.js (`cubo2d-a-3d.html`, commit `5cdb1d2`): el usuario activó su
+  port a C++/OpenGL, pero el HTML queda como referencia de comportamiento
+  intocable — no modificarlo, no "mejorarlo", no añadirle archivos.
+- El nombre lleva `>`, así que citarlo SIEMPRE (`'2d>3d'`) o bash lo toma como
   redirección.
+
+## ramview-3D-test/ — port activo de la demo (subproyecto independiente)
+
+- Autocontenido como `grid2d/` y `ramview/`: la raíz no lo construye ni lo
+  referencia. Build/test aislado: `cmake -S ramview-3D-test -B
+  ramview-3D-test/build && cmake --build ramview-3D-test/build -j && ctest
+  --test-dir ramview-3D-test/build` (4 suites: mat4, pose, secuencia,
+  rotacion). Ejecutable sin root: `./ramview-3D-test/build/ramview-3D-test`.
+- El comportamiento lo dicta el HTML: cuadrado de 220 px exactos en frente
+  (`d = LADO·H/(TAM·2·tan(fov/2))`, identidad fijada por `test_pose`), tumbado
+  (0,9 s) con cámara subiendo `6·e` → extrusión (1,2 s, `pos.y = −altura/2`,
+  tapa superior fija), `easeInOutQuad`, Euler orden `XYZ` de Three.js
+  (Rx·Ry·Rz), arrastre 0,008 rad/px con clamp ±π/2 y lerp `min(1, dt·12)`.
+  Cualquier "simplificación" de esas fórmulas/tiempos rompe la fidelidad:
+  consultar la demo antes de cambiarlas.
+- Sin texto en pantalla: la píldora blanca (250×52 px, abajo-centro) es el
+  botón y la etiqueta de etapa va en el TÍTULO de la ventana; desviaciones
+  completas en `ramview-3D-test/README.md`.
+- Sus líneas blancas caen en bordes de píxel exactos: para medirlas por píxeles
+  usar umbral < 130 (cobertura MSAA ~50 %), no 200.
