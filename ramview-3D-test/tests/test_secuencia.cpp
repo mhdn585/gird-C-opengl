@@ -69,7 +69,7 @@ int main() {
     check(cerca(s.progresoCamara(), 0.5), "p=0.5 -> e=0.5");
     check(cerca(s.estado().rotGrupoX, -kPi / 4.0), "grupo girando -pi/4");
     const Pose cam = s.camara();
-    check(cerca(cam.ojo.y, -0.36363636363636365 + 3.0), "camara sube 3 unidades a e=0.5");
+    check(cerca(cam.ojo.y, -0.36363636363636365 + 1.5), "camara sube 1.5 unidades a e=0.5");
 
     // --- clic en el tumbado sigue bloqueado ---
     s.clic();
@@ -87,7 +87,9 @@ int main() {
     check(cerca(s.progresoCamara(), 1.0), "camara ya en pose 3D");
     s.tick(0.6);  // si un tick comiera dos fases, la extrusion habria avanzado
     check(cerca(s.estado().escalaCajaY, 1.0, 1e-6), "extrusion: e=0.5 -> escala 1");
-    check(cerca(s.estado().posCajaY, -0.5, 1e-6), "extrusion: crece hacia abajo");
+    check(cerca(s.estado().posCajaY, 0.5, 1e-6), "extrusion: crece hacia arriba");
+    check(cerca(s.estado().posCajaY - s.estado().escalaCajaY / 2.0, 0.0, 1e-6),
+          "la base de la caja queda pegada a y=0 (a mitad)");
 
     // --- final de extrusion -> etapa 3 ---
     s.tick(0.6);
@@ -95,7 +97,9 @@ int main() {
     check(s.fase() == FaseSecuencia::Ninguna, "fase reposo");
     check(!s.estado().planoVisible, "el plano desaparece");
     check(cerca(s.estado().escalaCajaY, 2.0), "cubo completo (2x2x2)");
-    check(cerca(s.estado().posCajaY, -1.0), "cubo bajo el plano (y: -2..0)");
+    check(cerca(s.estado().posCajaY, 1.0), "cubo sobre el plano (y: 0..2)");
+    check(cerca(s.estado().posCajaY - s.estado().escalaCajaY / 2.0, 0.0),
+          "la base de la caja queda pegada a y=0 (final)");
 
     // --- dt enorme: un tick cierra la fase actual, no ambas ---
     Secuencia br{conf};

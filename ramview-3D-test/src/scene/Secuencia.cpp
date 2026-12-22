@@ -61,7 +61,7 @@ void Secuencia::tick(double dt) {
         const double e = easeInOutQuad(p);
         const double altura = conf_.lado * e;  // de 0 a 2: cuboide -> cubo
         est_.escalaCajaY = altura > 0.001 ? altura : 0.001;
-        est_.posCajaY = -altura / 2.0;         // crece hacia abajo, tapa fija
+        est_.posCajaY = altura / 2.0;          // crece hacia arriba, base fija en y=0
         if (p >= 1.0) {
             est_.planoVisible = false;
             etapa_ = Etapa::Cubo;

@@ -144,10 +144,14 @@ void RenderGL::dibujar(const scene::Mat4& vp, const scene::Mat4& grupo,
         glBindVertexArray(0);
     }
     if (est.cajaVisible) {
-        // world = G * T(pos) * S(escala) (compose() de Object3D de Three.js).
+        // world = T(pos) * G * S(escala): desviacion deliberada del compose()
+        // del HTML (G * T * S) para que el arrastre de etapa 3 gire el cubo
+        // sobre su propio centro geometrico. Durante la transicion G es
+        // identidad (rotaciones 0), asi que el tumbado y la extrusion se
+        // dibujan igual; T mantiene la base pegada a y=0 (posCajaY=+altura/2).
         const auto modelo = scene::mul(
-            scene::mul(grupo, scene::traslacion({0.0, est.posCajaY, 0.0})),
-            scene::escala(1.0, est.escalaCajaY, 1.0));
+            scene::traslacion({0.0, est.posCajaY, 0.0}),
+            scene::mul(grupo, scene::escala(1.0, est.escalaCajaY, 1.0)));
         shader_.setMatrix4("uModel", scene::aFloat(modelo));
         glBindVertexArray(vaoCaja_);
         glDrawArrays(GL_LINES, 0, nCaja_);

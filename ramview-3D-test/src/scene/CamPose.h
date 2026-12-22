@@ -4,9 +4,11 @@
 
 namespace scene {
 
-/// Configuracion de la demo, traduccion literal de las constantes del HTML:
+/// Configuracion de la demo, traduccion de las constantes del HTML:
 /// LADO = 2, TAM_CUADRADO = 220 px, fov 45 deg, cy = H/2 - 40 (offsetYPx),
-/// altura 3D de camara 6, cercano/lejano 0.1/1000.
+/// cercano/lejano 0.1/1000. La altura 3D de camara es 3, NO el 6 del HTML:
+/// desviacion intencional acordada para que el cubo (que se extruye hacia
+/// arriba, con el cuadrado como base) se vea desde un angulo mas raso.
 /// anchoPx/altoPx son pixeles del FRAMEBUFFER (equivale a innerWidth/Height
 /// en pantallas 1x; ver nota HiDPI en el README).
 struct ConfDemo {
@@ -14,7 +16,7 @@ struct ConfDemo {
     double tamCuadradoPx = 220.0;
     double fovRad = kPi / 4.0;  // 45 deg
     double offsetYPx = 40.0;
-    double alturaCam3D = 6.0;
+    double alturaCam3D = 3.0;
     double cercano = 0.1;
     double lejano = 1000.0;
     double anchoPx = 1280.0;

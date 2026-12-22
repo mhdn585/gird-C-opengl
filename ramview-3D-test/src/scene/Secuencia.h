@@ -20,7 +20,7 @@ struct EstadoEscena {
     double rotGrupoY = 0.0;   // lo inyecta la app desde Rotacion en etapa 3
     double rotPlanoX = 0.0;   // el plano se tumba sobre si mismo tras el handoff
     double escalaCajaY = 0.001;  // caja BoxGeometry(2,1,2): alto base 1
-    double posCajaY = 0.0;    // extrusion hacia abajo: -altura/2
+    double posCajaY = 0.0;    // extrusion hacia arriba: +altura/2 (base fija en y=0)
     bool planoVisible = true;
     bool cajaVisible = false;
 };
