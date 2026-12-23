@@ -184,3 +184,22 @@ sudo ./ramview/build/ramview            # CLI (requiere root)
 
 La GUI de la raíz consume sus fuentes `proc/` (ver Arquitectura); el CLI no
 depende de la raíz en ninguna dirección.
+
+## ramview-3D-test/ (demo 2D→3D)
+
+Port a C++/OpenGL de la demo Three.js `'2d>3d/cubo2d-a-3d.html`: un cuadrado
+2D se tumba en el mundo 3D y se extruye **hacia arriba** hasta volverse cubo
+2×2×2 (el cuadrado queda como base del cubo). Antes de abrir la ventana muestra
+un **menú de terminal** con dos demos: `1` = cubo clásico, `2` = cuadrícula de
+N celdas (2–100) que se tumba como piso y se extruye en columnas de altura
+decreciente (celda 1 la más alta). Subproyecto autocontenido —la raíz no lo
+construye—, ventanas sin root y 6 suites aisladas:
+
+```sh
+cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-test/build -j
+ctest --test-dir ramview-3D-test/build    # suites: mat4, pose, secuencia, rotacion, cuadricula, menu
+./ramview-3D-test/build/ramview-3D-test   # menú: 1 o 2 (+ nº de celdas)
+```
+
+Fórmulas, contrato de cámara y desviaciones intencionales del HTML:
+`ramview-3D-test/README.md`.

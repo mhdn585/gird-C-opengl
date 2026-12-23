@@ -2,9 +2,12 @@
 
 Demo interactiva que traduce **desde cero** (sin Three.js) el experimento
 `'2d>3d/cubo2d-a-3d.html`: un cuadrado 2D vive frente a la cámara; al pulsar
-el botón se tumba en el mundo 3D y se extruye hasta convertirse en cubo
-2×2×2, que luego se rota arrastrando con el ratón. Todo son líneas blancas
-1 px sobre fondo negro, sin caras, igual que la referencia.
+el botón se tumba en el mundo 3D y se extruye hacia arriba hasta convertirse
+en cubo 2×2×2 —el cuadrado queda como **base**—, que luego se rota arrastrando.
+Un **menú de terminal** antes de abrir la ventana ofrece dos demos: opción 1,
+la del HTML; opción 2, una **cuadrícula de N celdas (2–100)** que se tumba
+como piso y se extruye en columnas de altura **decreciente** (celda 1 la más
+alta). Todo son líneas blancas 1 px sobre fondo negro, sin caras.
 
 Subproyecto **autocontenido e independiente**: la raíz no lo construye ni lo
 menciona en su `CMakeLists.txt`; no enlaza con `ramview_core` ni con ninguna
@@ -14,25 +17,34 @@ librería del proyecto principal. Patrón de `grid2d/` y `ramview/`.
 
 ```sh
 cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-test/build -j
-ctest --test-dir ramview-3D-test/build --output-on-failure   # 4 suites: mat4, pose, secuencia, rotacion
+ctest --test-dir ramview-3D-test/build --output-on-failure   # 6 suites: mat4, pose, secuencia, rotacion, cuadricula, menu
 ./ramview-3D-test/build/ramview-3D-test                       # ventana 1280x720, no requiere root
+printf '2\n9\n' | ./ramview-3D-test/build/ramview-3D-test     # opción 2 por stdin (sin tty)
 ```
 
 Con sanitizadores:
 
 ```sh
-cmake -S ramview-3D-test -B ramview-3D-test/build-san -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+cmake -S ramview-3D-test -B ramview-3D-test/build-san -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g" -DCMAKE_BUILD_TYPE=Debug
 cmake --build ramview-3D-test/build-san -j && ctest --test-dir ramview-3D-test/build-san
 ```
 
-## Etapas y controles
+> **Trampa**: `stdbuf` (usado en los e2e para desbufferizar) inyecta su
+> propio `LD_PRELOAD` y rompe los binarios ASan («ASan runtime does not come
+> first»). Para el smoke sanitizado, lanza el binario sin `stdbuf`.
 
-| Etapa | Qué se ve | Qué hacer |
+## Menú y etapas
+
+Antes de crear la ventana, la terminal pregunta: `1` = cubo clásico (la del
+HTML), `2` = cuadrícula. Con `2` pide además el **número de celdas** (entero
+2–100; se re-pregunta lo inválido; si el stdin se cierra sin selección, el
+programa sale con error ≠ 0 **sin abrir ventana**). Luego, para ambas demos:
+
+| Etapa | Qué se ve (op. 1 / op. 2) | Qué hacer |
 |---|---|---|
-| 1 | Cuadrado de 220 px, centrado 40 px sobre el centro | Clic en la píldora o `Espacio`: inicia la transición |
-| 2 | Transición automática: tumbado (0,9 s) + extrusión (1,2 s) | Nada — el botón queda bloqueado («…») |
-| 3 | Cubo 2×2×2 | Arrastrar para rotar; clic/`Espacio` reinicia a etapa 1 |
+| 1 | Cuadrado de 220 px / cuadrícula 2D de la **misma huella** subdividida en N celdas, centrado 40 px sobre el centro | Clic en la píldora o `Espacio`: inicia la transición |
+| 2 | Tumbado (0,9 s) + extrusión (1,2 s): la figura se tumba como piso y crece hacia arriba | Nada — el botón queda bloqueado («…») |
+| 3 | Cubo 2×2×2 / N prismas de altura decreciente | Arrastrar para rotar; clic/`Espacio` reinicia a etapa 1 |
 
 `Ctrl+C` / `Ctrl+Q` / cerrar ventana: salir. La **etiqueta de etapa y el texto
 del botón viven en el título de la ventana** (OpenGL core no tiene texto sin
@@ -47,9 +59,12 @@ atlante de fuentes; ver desviaciones).
   (lo fija `test_pose`: `lado · pxPorUnidad == 220`).
 - `offY = (H/2 − cy)/pxPorUnidad = 40·LADO/TAM` — invariante al tamaño de
   ventana: el cuadrado siempre queda 40 px sobre el centro.
-- Easing de ambas fases: `easeInOutQuad`; la cámara sube `3·e` unidades durante
-  el tumbado (pose frontal → pose 3D, pitch ≈ 21° a 720p). El HTML usa altura 6:
-  se bajó deliberadamente a 3 para ver la extrusión hacia arriba en ángulo raso.
+- Easing de ambas fases: `easeInOutQuad`; la cámara sube `5·e` unidades y su
+  **objetivo** sube del suelo (−offY) al centro geométrico del cubo
+  `(0, lado/2, 0)`: la pose 3D mira desde arriba (pitch ≈ 24,7° a 720p) y el
+  cubo queda **exactamente centrado** en pantalla. Desviación intencional del
+  HTML (altura 6 y lookAt fijo en el suelo, que dejaba el cubo ~150 px sobre
+  el centro).
 - Extrusión: la caja nace achatada (`scale.y = 0,001`) y crece hacia **arriba**
   (`position.y = +altura/2`): su cara inferior queda clavada en y=0, donde está
   el plano — el cuadrado es la **base** del cubo. (El HTML la hacía colgar hacia
@@ -58,15 +73,27 @@ atlante de fuentes; ver desviaciones).
 - Rotación etapa 3: el cubo **no** rota solo; arrastre con sensibilidad
   0,008 rad/px, límite de X ±π/2 y suavizado `min(1, dt·12)` por frame. El
   pivote es el centro geométrico del cubo (modelo `T·G·S` en vez de `G·T·S`
-  del HTML): gira sobre sí y la base se despega del suelo al inclinarlo.
+  del HTML): gira sobre sí y la base se despega del suelo al inclinarlo. En la
+  opción 2 el bloque de prismas gira alrededor del centro del volumen
+  `(0, kAlturaCeldaMax/2, 0)`.
+- Opción 2 (sin equivalente en el HTML): `estructuraCuadricula(N)` da la
+  factorización exacta más cuadrada (12→4×3, primos→franja N×1, cols ≥ rows);
+  `alturasCeldas(N)` es una rampa lineal de **2,0 a 0,25** en el orden de la
+  cuadrícula (fila-mayor desde arriba-izquierda del plano 2D: la celda 1 la
+  más alta, la N la más baja). La cuadrícula ocupa la misma huella que el
+  cuadrado (lado 2 = 220 px) y cada celda sube como prisma con la base clavada
+  en y=0; durante la extrusión la malla de barras se re-sube solo si cambia el
+  progreso (`Secuencia::progresoExtrusion()`), en reposo cero trabajo GL.
 
 ## Estructura
 
 ```
-src/scene/   Mat4, CamPose, Geometria, Secuencia, Rotacion — PUROS, sin GL,
-             cubiertos por tests/test_* (headless, exe standalone + check())
+src/scene/   Mat4, CamPose, Geometria, Cuadricula, Menu, Secuencia, Rotacion
+             — PUROS, sin GL, cubiertos por tests/test_* (headless, exe
+             standalone + check(); el menú se prueba con istringstream)
 src/render/  ShaderGL (RAII), RenderGL (VAOs de aristas + píldora) y Shaders.h
-src/main.cpp GLFW 3.3 core, bucle dirty-flag con glfwWaitEventsTimeout
+src/main.cpp GLFW 3.3 core, bucle dirty-flag con glfwWaitEventsTimeout;
+             composición de matrices de modelo por modo (pintar)
 ```
 
 ## Desviaciones documentadas (imposibles o deliberadas)
@@ -86,10 +113,18 @@ src/main.cpp GLFW 3.3 core, bucle dirty-flag con glfwWaitEventsTimeout
 ## Verificación e2e
 
 Patrón del repo: ventana localizada **por PID** (`xdotool search --pid`),
-captura con `xwd -out` y análisis de píxeles sobre PPM. En etapa 1 el contorno
-del cuadrado mide 220 ± 1 px centrado en (W/2, H/2 − 40) (líneas a coberturas
-MSAA ~50 %: medir con umbral < 130), la píldora mide 250 px, y los títulos de
-las tres etapas salen del HTML al pie de la letra. Firma de la extrusión
-corregida: en etapa 3 el bbox de líneas queda **por encima de la fila del
-suelo** (~H/2; centroides ±180 px más alto que el antiguo cubo colgante) y un
-arrastre mueve el centroide solo pocos píxeles (pivote central).
+captura con `xwd -out` y análisis de píxeles sobre PPM (umbral < 130 por MSAA
+~50 %; excluir la píldora: banda inferior de 140 px × 270 px). Firmas medidas:
+
+- **Etapa 1** (ambas opciones): contorno de 220 ± 1 px centrado en (W/2,
+  H/2 − 40); en opción 2 se añaden las líneas internas (~+900 px blancos con
+  3×3) sin mover la huella, y el título indica celdas y reparto («Cuadrícula
+  de 9 celdas (3×3)»).
+- **Etapa 3 opción 1**: cubo **centrado** — centroide a ~10 px de (W/2, H/2) —
+  con la base ~115 px bajo el centro. El arrastre mueve el centroide ~10 px
+  (pivote central).
+- **Etapa 3 opción 2**: escalera decreciente — con 7×1, el tope de líneas del
+  tercio izquierdo queda ~155 px más alto que el del derecho; con 3×3 la
+  diferencia es menor (~33 px) porque el apilado fila-mayor compensa perspectiva.
+- El menú re-pregunta lo inválido (probar con `printf 'x\n2\n101\n9\n'`) y el
+  título de etapa 3 aparece tras ~2,1 s.

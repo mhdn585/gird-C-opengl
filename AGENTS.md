@@ -17,6 +17,8 @@ color de mapa de calor. Evolución directa del visor `grid2d` (el binario, el
 - El menú terminal de `grid2d` (dimensiones, LOD s/n, relleno) **ya no existe**:
   el programa abre la ventana directo. Ctrl+C/Ctrl+Q/X = salir (no hay menú al
   que volver; `ExitReason` conserva los tres motivos solo como información).
+  Única excepción en el repo: el subproyecto `ramview-3D-test/` **sí** abre un
+  menú de terminal (elección de demo) antes de crear su ventana.
 
 ## Commands
 
@@ -27,7 +29,7 @@ ctest --test-dir build -R fillgeom -V                # single suite
 cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   # ASan+UBSan
 sudo ./build/ramview                                  # app: root + sesión gráfica
 cmake -S grid2d -B grid2d/build && cmake --build grid2d/build -j && ctest --test-dir grid2d/build  # snapshot legado, aislado (5 suites)
-cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-test/build -j && ctest --test-dir ramview-3D-test/build   # demo 2d→3d, aislado (4 suites)
+cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-test/build -j && ctest --test-dir ramview-3D-test/build   # demo 2d→3d, aislado (6 suites)
 ```
 
 - Si `build-san/` no existe: `cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug
@@ -160,7 +162,7 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   cambia solo entre capturas (uso de RAM fluctúa).
 - Verificación mínima de una sesión: `build/` y `build-san/` verdes (9 suites),
   `ramview/` aislado verde (3 suites), y una captura e2e analizada por píxeles.
-  Si se tocó la demo: `ramview-3D-test/` aislado verde (4 suites) con su e2e.
+  Si se tocó la demo: `ramview-3D-test/` aislado verde (6 suites) con su e2e.
 
 ## Git
 
@@ -197,18 +199,30 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 - Autocontenido como `grid2d/` y `ramview/`: la raíz no lo construye ni lo
   referencia. Build/test aislado: `cmake -S ramview-3D-test -B
   ramview-3D-test/build && cmake --build ramview-3D-test/build -j && ctest
-  --test-dir ramview-3D-test/build` (4 suites: mat4, pose, secuencia,
-  rotacion). Ejecutable sin root: `./ramview-3D-test/build/ramview-3D-test`.
-- El comportamiento lo dicta el HTML, SALVO tres desviaciones intencionales
-  (pedidas explícitamente — NO revertirlas citando la demo): la extrusión es
-  hacia **arriba** con la base fija (`pos.y = +altura/2`, el cuadrado es la
-  cara inferior), la cámara 3D sube `3·e` (no `6·e`) y la rotación de etapa 3
-  pivota en el centro del cubo (`T·G·S`, no `G·T·S`). Lo demás: cuadrado de
+  --test-dir ramview-3D-test/build` (6 suites: mat4, pose, secuencia,
+  rotacion, cuadricula, menu). Ejecutable sin root; abre MENÚ DE TERMINAL
+  primero (1 = cubo, 2 = cuadrícula de N celdas; sin stdin útil sale con
+  rc≠0 — para e2e pasar stdin con `printf '2\n9\n' |`; NO usar `stdbuf` con
+  los binarios `-san`, rompe el LD_PRELOAD de ASan).
+- El comportamiento lo dicta el HTML, SALVO las desviaciones intencionales
+  (pedidas explícitamente — NO revertirlas citando la demo): extrusión hacia
+  **arriba** con la base fija (`pos.y = +altura/2`, el cuadrado es la cara
+  inferior), cámara 3D subiendo `5·e` (no `6·e`) CON OBJETIVO QUE SUBE AL
+  CENTRO DEL CUBO (`(0, lado/2, 0)` → cubo centrado exacto en pantalla),
+  rotación de etapa 3 pivotando en el centro del cubo (`T·G·S`, no `G·T·S`),
+  y la opción 2 del menú, que no existe en el HTML. Lo demás: cuadrado de
   220 px exactos en frente (`d = LADO·H/(TAM·2·tan(fov/2))`, identidad fijada
   por `test_pose`), tumbado (0,9 s) → extrusión (1,2 s), `easeInOutQuad`,
   Euler orden `XYZ` de Three.js (Rx·Ry·Rz), arrastre 0,008 rad/px con clamp
   ±π/2 y lerp `min(1, dt·12)`. Cualquier "simplificación" de esas
   fórmulas/tiempos rompe la fidelidad: consultar la demo antes de cambiarlas.
+- Opción 2: cuadrícula con la misma huella (lado 2 = 220 px) de factorización
+  exacta casi cuadrada (`estructuraCuadricula`: 12→4×3, primos→franja N×1),
+  cada celda sube como prisma con alturas lineales **2,0 → 0,25** en orden
+  fila-mayor desde arriba-izquierda (celda 1 la más alta). Lógica pura en
+  `scene/Cuadricula`; la malla de barras solo se re-sube si cambia
+  `Secuencia::progresoExtrusion()` (composición de matrices por modo vive en
+  `Demo::pintar`, el renderer consume matrices ya compuestas).
 - Sin texto en pantalla: la píldora blanca (250×52 px, abajo-centro) es el
   botón y la etiqueta de etapa va en el TÍTULO de la ventana; desviaciones
   completas en `ramview-3D-test/README.md`.
