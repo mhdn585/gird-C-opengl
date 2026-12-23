@@ -48,6 +48,11 @@ public:
 
     [[nodiscard]] Etapa etapa() const noexcept { return etapa_; }
     [[nodiscard]] FaseSecuencia fase() const noexcept { return fase_; }
+    /// Progreso [0,1] eased de la fase de extrusion: 0 hasta el handoff, la
+    /// curva durante la extrusion, 1 al terminar (etapa 3). La opcion 2
+    /// (cuadricula) lo usa para levantar sus columnas; el cubo de la opcion 1
+    /// ya lo consume internamente como escalaCajaY/posCajaY.
+    [[nodiscard]] double progresoExtrusion() const noexcept { return eExtrusion_; }
     /// Mientras dura la transicion el boton queda bloqueado y la rotacion por
     /// arrastre no se aplica (enTransicion || secuenciaActiva del HTML).
     [[nodiscard]] bool bloqueada() const noexcept { return etapa_ == Etapa::Transicion; }
@@ -66,6 +71,7 @@ private:
     FaseSecuencia fase_ = FaseSecuencia::Ninguna;
     double tTumbado_ = 0.0;
     double tExtrusion_ = 0.0;
+    double eExtrusion_ = 0.0;
     EstadoEscena est_{};
 };
 

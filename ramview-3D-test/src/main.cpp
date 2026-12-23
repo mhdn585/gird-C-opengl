@@ -1,10 +1,13 @@
-/// ramview-3D-test: port C++/OpenGL de la demo HTML '2d>3d/cubo2d-a-3d.html'.
+/// ramview-3D-test: port C++/OpenGL de la demo HTML '2d>3d/cubo2d-a-3d.html',
+/// con menu de terminal para elegir demo ANTES de abrir la ventana.
 ///
-/// Un cuadrado 2D vive frente a la camara (etapa 1); un click (o Espacio)
-/// dispara la secuencia automatica: el cuadrado se tumba en el mundo 3D y se
-/// extruye hasta volverse cubo (etapa 2); en la etapa 3 el cubo se rota
-/// arrastrando con el raton, y el boton reinicia. Lineas blancas sobre fondo
-/// negro, sin caras: misma aristeria que la demo de Three.js.
+/// Opcion 1 (la del HTML): un cuadrado 2D vive frente a la camara (etapa 1);
+/// un click (o Espacio) dispara la secuencia: el cuadrado se tumba en el
+/// mundo 3D y se extruye hacia arriba hasta volverse cubo con el cuadrado
+/// como base (etapa 2); en etapa 3 se rota arrastrando sobre su centro.
+/// Opcion 2: lo mismo con una cuadricula de N celdas (2..100) que se tumba
+/// como piso y se extruye en columnas de altura decreciente (celda 1 la mas
+/// alta). Lineas blancas sobre fondo negro, sin caras.
 ///
 /// La etiqueta de etapa y el texto del boton viven en el TITULO de la ventana
 /// (no hay texto en pantalla: desviacion documentada en el README).
@@ -18,13 +21,16 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <GL/glew.h>
 #include <GLFW/glfw3.h>
 
 #include "scene/CamPose.h"
+#include "scene/Cuadricula.h"
 #include "scene/Geometria.h"
 #include "scene/Mat4.h"
+#include "scene/Menu.h"
 #include "scene/Rotacion.h"
 #include "scene/Secuencia.h"
 #include "render/RenderGL.h"
@@ -47,7 +53,7 @@ constexpr const char* kBotonReiniciar = "Reiniciar ↺";
 
 class Demo {
 public:
-    bool iniciar();
+    bool iniciar(const scene::SeleccionDemo& sel);
     void bucle();
     ~Demo();
 
@@ -78,6 +84,18 @@ private:
     scene::Secuencia secuencia_{conf_};
     scene::Rotacion rotacion_;
     render::RenderGL render_;
+
+    // Seleccion del menu: opcion 1 = cubo clasico; 2 = cuadricula en barras.
+    scene::SeleccionDemo sel_{};
+    scene::EstructuraGrid estruct_{};
+    std::vector<double> alturas_;
+    bool barras_ = false;
+    double pBarraPrev_ = -1.0;  // ultimo progreso subido a la malla de cajas
+    // Titulos: opcion 1 = literales del HTML; opcion 2 se re-escriben en iniciar().
+    std::string etiqueta1_ = kEtiquetaEtapa1;
+    std::string etiquetaTumbado_ = kEtiquetaTumbado;
+    std::string etiquetaExtrusion_ = kEtiquetaExtrusion;
+    std::string etiquetaEtapa3_ = kEtiquetaEtapa3;
 
     bool arrastrando_ = false;
     double ultimoX_ = 0.0;
@@ -182,13 +200,13 @@ void Demo::refrescarUI() {
     const auto etapa = secuencia_.etapa();
     const auto fase = secuencia_.fase();
 
-    const char* etiqueta = kEtiquetaEtapa1;
+    std::string etiqueta = etiqueta1_;
     const char* boton = kBotonSiguiente;
     if (etapa == scene::Etapa::Transicion) {
-        etiqueta = fase == scene::FaseSecuencia::Extrusion ? kEtiquetaExtrusion : kEtiquetaTumbado;
+        etiqueta = fase == scene::FaseSecuencia::Extrusion ? etiquetaExtrusion_ : etiquetaTumbado_;
         boton = kBotonPuntos;
     } else if (etapa == scene::Etapa::Cubo) {
-        etiqueta = kEtiquetaEtapa3;
+        etiqueta = etiquetaEtapa3_;
         boton = kBotonReiniciar;
     }
     const std::string titulo = std::format("{} — [clic/Espacio] {}", etiqueta, boton);
@@ -211,7 +229,33 @@ void Demo::pintar() {
     // Orden 'XYZ' de Three.js (Rx*Ry*Rz), rz = 0 siempre en la demo.
     const auto grupo = scene::mul(scene::rotacionX(est.rotGrupoX), scene::rotacionY(est.rotGrupoY));
 
-    render_.dibujar(vp, grupo, est);
+    const auto modeloPlano = scene::mul(grupo, scene::rotacionX(est.rotPlanoX));
+    scene::Mat4 modeloCaja = scene::identidad();
+    if (barras_) {
+        // Opcion 2: las barras vienen construidas en coordenadas de mundo
+        // (base clavada en y=0); el arrastre de etapa 3 gira alrededor del
+        // centro del volumen (0, kAlturaCeldaMax/2, 0), como el cubo. Durante
+        // la transicion G es identidad y las dos traslaciones se cancelan.
+        const double piv = scene::kAlturaCeldaMax / 2.0;
+        modeloCaja = scene::mul(
+            scene::mul(scene::traslacion({0.0, piv, 0.0}), grupo),
+            scene::traslacion({0.0, -piv, 0.0}));
+        // Re-subida solo mientras cambie el progreso: en reposo cero GL.
+        const double p = secuencia_.progresoExtrusion();
+        if (est.cajaVisible && p != pBarraPrev_) {
+            render_.setCaja(scene::aristasBarras(conf_.lado, estruct_, alturas_, p));
+            pBarraPrev_ = p;
+        }
+    } else {
+        // world = T(pos) * G * S(escala): desviacion deliberada del compose()
+        // del HTML (G * T * S) para girar el cubo sobre su propio centro.
+        // Durante la transicion G es identidad; T mantiene la base en y=0.
+        modeloCaja = scene::mul(
+            scene::traslacion({0.0, est.posCajaY, 0.0}),
+            scene::mul(grupo, scene::escala(1.0, est.escalaCajaY, 1.0)));
+    }
+
+    render_.dibujar(vp, modeloPlano, modeloCaja, est);
     render_.dibujarPildora();
 }
 
@@ -221,7 +265,21 @@ Demo::~Demo() {
     }
 }
 
-bool Demo::iniciar() {
+bool Demo::iniciar(const scene::SeleccionDemo& sel) {
+    sel_ = sel;
+    barras_ = (sel_.opcion == 2);
+    if (barras_) {
+        estruct_ = scene::estructuraCuadricula(sel_.celdas);
+        alturas_ = scene::alturasCeldas(sel_.celdas);
+        etiqueta1_ = std::format("Etapa 1: Mundo 2D — Cuadrícula de {} celdas ({}×{})",
+                                 sel_.celdas, estruct_.cols, estruct_.rows);
+        etiquetaTumbado_ = "Transición: la cuadrícula se tumba en el mundo 3D…";
+        etiquetaExtrusion_ = std::format(
+            "Extrusión automática: las {} celdas suben a alturas distintas…", sel_.celdas);
+        etiquetaEtapa3_ = std::format(
+            "Etapa 3: Cuadrícula 3D — {} columnas de mayor a menor", sel_.celdas);
+    }
+
     if (!glfwInit()) {
         std::cerr << "Error: no se pudo inicializar GLFW (sesion grafica requerida).\n";
         return false;
@@ -256,7 +314,14 @@ bool Demo::iniciar() {
     glfwSetMouseButtonCallback(ventana_.get(), cbBoton);
     glfwSetFramebufferSizeCallback(ventana_.get(), cbResize);
 
-    render_.init(scene::aristasPlano(conf_.lado), scene::aristasCaja(conf_.lado, 1.0, conf_.lado));
+    // Opcion 1: cuadrado + caja 2x1x2 (el cubo). Opcion 2: la cuadrícula como
+    // "plano" y las barras arrancando achatadas (p = 0) como "caja".
+    const auto planoVerts = barras_ ? scene::aristasCuadricula(conf_.lado, estruct_)
+                                    : scene::aristasPlano(conf_.lado);
+    const auto cajaVerts = barras_
+        ? scene::aristasBarras(conf_.lado, estruct_, alturas_, 0.0)
+        : scene::aristasCaja(conf_.lado, 1.0, conf_.lado);
+    render_.init(planoVerts, cajaVerts);
     // La pildora se sube con el buffer ya creado (setTamanoVentana hace
     // glBufferData sobre vboPildora_; si se llamara antes, subiria al buffer 0).
     int w = 1280;
@@ -303,7 +368,12 @@ void Demo::bucle() {
     }
 }
 
-void printHint() {
+void printHint(const scene::SeleccionDemo& sel) {
+    if (sel.opcion == 2) {
+        const auto e = scene::estructuraCuadricula(sel.celdas);
+        std::cout << std::format("  - Demo elegida: cuadrícula de {} celdas ({}×{}).\n",
+                                 sel.celdas, e.cols, e.rows);
+    }
     std::cout << "  - Clic (o Espacio): siguiente etapa / reiniciar.\n"
                  "  - Etapa 3: arrastra con el boton izquierdo para rotar el cubo.\n"
                  "  - Ctrl+C o Ctrl+Q: salir.\n";
@@ -312,12 +382,18 @@ void printHint() {
 } // namespace
 
 int main() {
+    // El menu va ANTES de tocar GLFW: sin stdin util no hay ventana.
+    const auto sel = scene::preguntarMenu(std::cin, std::cout);
+    if (!sel) {
+        std::cerr << "ramview-3D-test: seleccion de demo incompleta (stdin cerrado).\n";
+        return 1;
+    }
     try {
         Demo demo;
-        if (!demo.iniciar()) {
+        if (!demo.iniciar(*sel)) {
             return 1;
         }
-        printHint();
+        printHint(*sel);
         demo.bucle();
     } catch (const std::exception& e) {
         std::fprintf(stderr, "ramview-3D-test: %s\n", e.what());

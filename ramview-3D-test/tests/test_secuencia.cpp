@@ -80,6 +80,7 @@ int main() {
     // --- handoff exacto al completar 0.9 s (un tick no avanza dos fases) ---
     s.tick(0.45);
     check(s.fase() == FaseSecuencia::Extrusion, "handoff tumbado -> extrusion");
+    check(cerca(s.progresoExtrusion(), 0.0), "progreso de extrusion arranca en 0");
     check(s.etapa() == Etapa::Transicion, "sigue en transicion");
     check(cerca(s.estado().rotGrupoX, 0.0), "grupo reseteado en el handoff");
     check(cerca(s.estado().rotPlanoX, -kPi / 2.0), "rotacion pasa al plano");
@@ -89,6 +90,7 @@ int main() {
     check(cerca(s.progresoCamara(), 1.0), "camara ya en pose 3D");
     s.tick(0.6);  // si un tick comiera dos fases, la extrusion habria avanzado
     check(cerca(s.estado().escalaCajaY, 1.0, 1e-6), "extrusion: e=0.5 -> escala 1");
+    check(cerca(s.progresoExtrusion(), 0.5, 1e-6), "progreso extrusion a mitad = 0.5");
     check(cerca(s.estado().posCajaY, 0.5, 1e-6), "extrusion: crece hacia arriba");
     check(cerca(s.estado().posCajaY - s.estado().escalaCajaY / 2.0, 0.0, 1e-6),
           "la base de la caja queda pegada a y=0 (a mitad)");
@@ -96,6 +98,7 @@ int main() {
     // --- final de extrusion -> etapa 3 ---
     s.tick(0.6);
     check(s.etapa() == Etapa::Cubo && !s.bloqueada(), "etapa 3 al terminar");
+    check(cerca(s.progresoExtrusion(), 1.0), "progreso extrusion termina en 1");
     check(s.fase() == FaseSecuencia::Ninguna, "fase reposo");
     check(!s.estado().planoVisible, "el plano desaparece");
     check(cerca(s.estado().escalaCajaY, 2.0), "cubo completo (2x2x2)");
@@ -116,6 +119,7 @@ int main() {
     // --- clic en etapa 3: reinicio total ---
     s.clic();
     check(s.etapa() == Etapa::DosD && !s.bloqueada(), "clic en etapa 3 reinicia");
+    check(cerca(s.progresoExtrusion(), 0.0), "el reset deja el progreso de extrusion en 0");
     check(s.estado().planoVisible && !s.estado().cajaVisible, "plano de frente otra vez");
     check(cerca(s.estado().rotPlanoX, 0.0), "plano sin rotacion tras el reset");
     check(cerca(s.progresoCamara(), 0.0), "camara vuelve a la pose frontal");

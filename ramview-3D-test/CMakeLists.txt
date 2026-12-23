@@ -29,6 +29,8 @@ add_library(cubo3d_scene STATIC
     src/scene/Mat4.cpp
     src/scene/CamPose.cpp
     src/scene/Geometria.cpp
+    src/scene/Cuadricula.cpp
+    src/scene/Menu.cpp
     src/scene/Secuencia.cpp
     src/scene/Rotacion.cpp
 )

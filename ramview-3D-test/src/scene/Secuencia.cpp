@@ -14,6 +14,7 @@ void Secuencia::configurarEtapa1() noexcept {
     fase_ = FaseSecuencia::Ninguna;
     tTumbado_ = 0.0;
     tExtrusion_ = 0.0;
+    eExtrusion_ = 0.0;
     est_ = EstadoEscena{};  // defaults: plano de frente visible, caja oculta
 }
 
@@ -59,6 +60,7 @@ void Secuencia::tick(double dt) {
         tExtrusion_ += dt;
         const double p = std::min(tExtrusion_ / kDurExtrusion, 1.0);
         const double e = easeInOutQuad(p);
+        eExtrusion_ = e;
         const double altura = conf_.lado * e;  // de 0 a 2: cuboide -> cubo
         est_.escalaCajaY = altura > 0.001 ? altura : 0.001;
         est_.posCajaY = altura / 2.0;          // crece hacia arriba, base fija en y=0

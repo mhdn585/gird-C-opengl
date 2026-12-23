@@ -16,3 +16,11 @@ add_test(NAME secuencia COMMAND test_secuencia)
 add_executable(test_rotacion test_rotacion.cpp)
 target_link_libraries(test_rotacion PRIVATE cubo3d_scene)
 add_test(NAME rotacion COMMAND test_rotacion)
+
+add_executable(test_cuadricula test_cuadricula.cpp)
+target_link_libraries(test_cuadricula PRIVATE cubo3d_scene)
+add_test(NAME cuadricula COMMAND test_cuadricula)
+
+add_executable(test_menu test_menu.cpp)
+target_link_libraries(test_menu PRIVATE cubo3d_scene)
+add_test(NAME menu COMMAND test_menu)

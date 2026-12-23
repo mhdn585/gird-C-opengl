@@ -56,7 +56,7 @@ void RenderGL::init(const std::vector<float>& planoVerts, const std::vector<floa
     vboPlano_ = plano.vbo;
     nPlano_ = static_cast<GLsizei>(planoVerts.size() / 3);
 
-    const Malla caja = crearMalla(cajaVerts, /*dinamica=*/false);
+    const Malla caja = crearMalla(cajaVerts, /*dinamica=*/true);  // setCaja la rellena
     vaoCaja_ = caja.vao;
     vboCaja_ = caja.vbo;
     nCaja_ = static_cast<GLsizei>(cajaVerts.size() / 3);
@@ -123,8 +123,16 @@ std::vector<float> RenderGL::geometriaPildora() const {
     return v;
 }
 
-void RenderGL::dibujar(const scene::Mat4& vp, const scene::Mat4& grupo,
-                       const scene::EstadoEscena& est) {
+void RenderGL::setCaja(const std::vector<float>& cajaVerts) {
+    glBindBuffer(GL_ARRAY_BUFFER, vboCaja_);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(cajaVerts.size() * sizeof(float)),
+                 cajaVerts.data(), GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    nCaja_ = static_cast<GLsizei>(cajaVerts.size() / 3);
+}
+
+void RenderGL::dibujar(const scene::Mat4& vp, const scene::Mat4& modeloPlano,
+                       const scene::Mat4& modeloCaja, const scene::EstadoEscena& est) {
     glViewport(0, 0, ancho_, alto_);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);  // fondo negro total (scene.background)
     glClear(GL_COLOR_BUFFER_BIT);
@@ -137,22 +145,15 @@ void RenderGL::dibujar(const scene::Mat4& vp, const scene::Mat4& grupo,
     shader_.setColor("uColor", 1.0f, 1.0f, 1.0f, 1.0f);
 
     if (est.planoVisible) {
-        const auto modelo = scene::mul(grupo, scene::rotacionX(est.rotPlanoX));
-        shader_.setMatrix4("uModel", scene::aFloat(modelo));
+        shader_.setMatrix4("uModel", scene::aFloat(modeloPlano));
         glBindVertexArray(vaoPlano_);
         glDrawArrays(GL_LINES, 0, nPlano_);
         glBindVertexArray(0);
     }
     if (est.cajaVisible) {
-        // world = T(pos) * G * S(escala): desviacion deliberada del compose()
-        // del HTML (G * T * S) para que el arrastre de etapa 3 gire el cubo
-        // sobre su propio centro geometrico. Durante la transicion G es
-        // identidad (rotaciones 0), asi que el tumbado y la extrusion se
-        // dibujan igual; T mantiene la base pegada a y=0 (posCajaY=+altura/2).
-        const auto modelo = scene::mul(
-            scene::traslacion({0.0, est.posCajaY, 0.0}),
-            scene::mul(grupo, scene::escala(1.0, est.escalaCajaY, 1.0)));
-        shader_.setMatrix4("uModel", scene::aFloat(modelo));
+        // La composicion (T/G/S segun la demo) vive en Demo::pintar: el
+        // renderer solo consume matrices + visibilidad.
+        shader_.setMatrix4("uModel", scene::aFloat(modeloCaja));
         glBindVertexArray(vaoCaja_);
         glDrawArrays(GL_LINES, 0, nCaja_);
         glBindVertexArray(0);
