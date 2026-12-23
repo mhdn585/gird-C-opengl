@@ -61,14 +61,19 @@ int main() {
     check(cerca(p0.objetivo.y, -offY, 1e-12) && cerca(p0.objetivo.z, 0.0),
           "pose frontal: objetivo (0,-offY,0)");
     const auto p1 = poseConProgreso(conf, 1.0);
-    check(cerca(p1.ojo.y, 3.0 - offY, 1e-12), "pose 3D: ojo.y == 3 - offY");
+    check(cerca(p1.ojo.y, 5.0 - offY, 1e-12), "pose 3D: ojo.y == 5 - offY");
     check(cerca(p1.ojo.z, d, 1e-12), "pose 3D: misma distancia d");
+    check(cerca(p1.objetivo.y, conf.lado / 2.0, 1e-12),
+          "pose 3D: objetivo en el centro del cubo (y = lado/2)");
+    check(cerca(p1.objetivo.z, 0.0, 1e-12), "pose 3D: objetivo en z=0");
     const auto pm = poseConProgreso(conf, 0.5);
-    check(cerca(pm.ojo.y, -offY + 1.5, 1e-12), "progreso 0.5: ojo.y sube 1.5 unidades");
+    check(cerca(pm.ojo.y, -offY + 2.5, 1e-12), "progreso 0.5: ojo.y sube 2.5 unidades");
+    check(cerca(pm.objetivo.y, 0.5 - offY / 2.0, 1e-12),
+          "progreso 0.5: objetivo a mitad de subida al centro del cubo");
 
-    // --- la camara 3D mira hacia abajo al cubo: pitch = atan(alturaCam3D/d) ---
-    const double pitch = std::atan2(conf.alturaCam3D, d);
-    check(cerca(pitch, 0.362881, 1e-4), "pitch de la pose 3D ~20.8 grados a 720p");
+    // --- la camara 3D mira al cubo desde arriba: pitch = (ojo - objetivo) ---
+    const double pitch = std::atan2(p1.ojo.y - p1.objetivo.y, p1.ojo.z - p1.objetivo.z);
+    check(cerca(pitch, 0.431335, 1e-4), "pitch de la pose 3D ~24.7 grados a 720p");
 
     // --- proyeccion: aspect correcta ---
     const auto proj = proyeccion(conf);

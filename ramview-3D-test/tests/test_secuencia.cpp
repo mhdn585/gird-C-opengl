@@ -69,7 +69,9 @@ int main() {
     check(cerca(s.progresoCamara(), 0.5), "p=0.5 -> e=0.5");
     check(cerca(s.estado().rotGrupoX, -kPi / 4.0), "grupo girando -pi/4");
     const Pose cam = s.camara();
-    check(cerca(cam.ojo.y, -0.36363636363636365 + 1.5), "camara sube 1.5 unidades a e=0.5");
+    check(cerca(cam.ojo.y, -0.36363636363636365 + 2.5), "camara sube 2.5 unidades a e=0.5");
+    check(cerca(cam.objetivo.y, 0.5 - 0.36363636363636365 / 2.0, 1e-12),
+          "objetivo sube hacia el centro del cubo a e=0.5");
 
     // --- clic en el tumbado sigue bloqueado ---
     s.clic();
