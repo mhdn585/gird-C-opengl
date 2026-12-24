@@ -26,6 +26,8 @@ add_library(ramview_core STATIC
     src/scene/GridLod.cpp
     src/scene/Camera2D.cpp
     src/scene/RamLayout.cpp
+    src/scene/Mat4.cpp
+    src/scene/Rotacion.cpp
 )
 target_include_directories(ramview_core PUBLIC src)
 

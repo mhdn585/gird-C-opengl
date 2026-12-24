@@ -34,6 +34,16 @@ add_executable(test_fillgeom test_fillgeom.cpp)
 target_link_libraries(test_fillgeom PRIVATE ramview_core)
 add_test(NAME fillgeom COMMAND test_fillgeom)
 
+# --- 3D integrado: matematicas de matrices y rotacion por arrastre (ports de
+#     las suites de ramview-3D-test, que sigue testeando aislado) ---
+add_executable(test_mat test_mat.cpp)
+target_link_libraries(test_mat PRIVATE ramview_core)
+add_test(NAME mat4 COMMAND test_mat)
+
+add_executable(test_rotacion test_rotacion.cpp)
+target_link_libraries(test_rotacion PRIVATE ramview_core)
+add_test(NAME rotacion COMMAND test_rotacion)
+
 # --- pipeline completo sin GUI: /proc falso -> scan -> layout -> geometria ---
 add_executable(test_pipeline test_pipeline.cpp ../src/app/RamPoller.cpp)
 target_link_libraries(test_pipeline PRIVATE ramview_core ramview_proc)
