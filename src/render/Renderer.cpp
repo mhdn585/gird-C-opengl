@@ -11,7 +11,8 @@
 namespace render {
 
 Renderer::~Renderer() {
-    for (Level* level : {&levels_[0], &levels_[1], &levels_[2], &fill_}) {
+    for (Level* level : {&levels_[0], &levels_[1], &levels_[2], &fill_, &suelo3d_,
+                         &prismas3d_}) {
         if (level->vao != 0) {
             glDeleteVertexArrays(1, &level->vao);
         }
@@ -19,19 +20,22 @@ Renderer::~Renderer() {
             glDeleteBuffers(1, &level->vbo);
         }
     }
-    // shader_ y fillShader_ se destruyen después (miembros declarados antes que
-    // los buffers).
+    // shader_, fillShader_ y relleno3d_ se destruyen después (miembros
+    // declarados antes que los buffers).
 }
 
 void Renderer::initialize() {
     shader_.build(kGridVertexShader, kGridFragmentShader);
     fillShader_.build(kFillVertexShader, kFillFragmentShader);
+    relleno3d_.build(kFill3DVertexShader, kFill3DFragmentShader);
     for (Level& level : levels_) {
         glGenVertexArrays(1, &level.vao);
         glGenBuffers(1, &level.vbo);
     }
-    glGenVertexArrays(1, &fill_.vao);
-    glGenBuffers(1, &fill_.vbo);
+    for (Level* level : {&fill_, &suelo3d_, &prismas3d_}) {
+        glGenVertexArrays(1, &level->vao);
+        glGenBuffers(1, &level->vbo);
+    }
     if (std::getenv("RAMVIEW_GL_LIMITS") != nullptr) {
         GLint elements = 0;
         glGetIntegerv(GL_MAX_ELEMENTS_VERTICES, &elements);
@@ -104,10 +108,54 @@ void Renderer::uploadFill(const std::vector<float>& coloredTriangles) {
     glBindVertexArray(0);
 }
 
+void Renderer::uploadSuelo3D(const std::vector<float>& triangulos) {
+    uploadRelleno3D(suelo3d_, triangulos);
+}
+
+void Renderer::uploadPrismas3D(const std::vector<float>& triangulos) {
+    uploadRelleno3D(prismas3d_, triangulos);
+}
+
+void Renderer::uploadRelleno3D(Level& level, const std::vector<float>& vertices) {
+    // 6 floats por vertice (x, y, z, r, g, b): dos triangulos CCW por quad,
+    // igual que el relleno 2D pero con la tercera coordenada (espacio
+    // pre-tumbado de scene::Ram3D). Siempre Dynamic.
+    const std::size_t vertexCount = vertices.size() / 6u;
+    if (vertexCount > static_cast<std::size_t>(kMaxFillVertices)) {
+        throw std::overflow_error("El relieve 3D necesita " + std::to_string(vertexCount) +
+                                  " vértices; un draw call OpenGL indexa como máximo " +
+                                  std::to_string(kMaxFillVertices) + ".");
+    }
+
+    glBindVertexArray(level.vao);
+    glBindBuffer(GL_ARRAY_BUFFER, level.vbo);
+    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices.size() * sizeof(float)),
+                 vertices.empty() ? nullptr : vertices.data(), GL_DYNAMIC_DRAW);
+
+    if (vertices.empty()) {
+        glDisableVertexAttribArray(0);
+        glDisableVertexAttribArray(1);
+        level.vertexCount = 0;
+    } else {
+        glEnableVertexAttribArray(0);
+        glVertexAttribPointer(0, /*size=*/3, GL_FLOAT, GL_FALSE, /*stride=*/6 * sizeof(float),
+                              nullptr);
+        glEnableVertexAttribArray(1);
+        glVertexAttribPointer(1, /*size=*/3, GL_FLOAT, GL_FALSE, /*stride=*/6 * sizeof(float),
+                              reinterpret_cast<const void*>(3 * sizeof(float)));
+        level.vertexCount = static_cast<GLsizei>(vertexCount);
+    }
+    glBindVertexArray(0);
+}
+
 void Renderer::draw(const std::array<float, 16>& viewProj, int viewportW, int viewportH) {
     glViewport(0, 0, viewportW, viewportH);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
+    // Estado explicito del 2D: el modo 3D puede haber dejado profundidad y
+    // polygon offset activos (los motivos de salida no reinician el GL).
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_POLYGON_OFFSET_FILL);
 
     // 1) Relleno RAM PRIMERO, con blending: cada vertice trae su color de mapa
     //    de calor; uColor.a fija la semitransparencia global.
@@ -126,6 +174,9 @@ void Renderer::draw(const std::array<float, 16>& viewProj, int viewportW, int vi
     //    lo anterior (sin depth buffer en 2D), asi las lineas quedan visibles.
     shader_.use();
     shader_.setMatrix4("uViewProj", viewProj);
+    static const std::array<float, 16> kIdentidad = {1, 0, 0, 0, 0, 1, 0, 0,
+                                                     0, 0, 1, 0, 0, 0, 0, 1};
+    shader_.setMatrix4("uModel", kIdentidad);
     const float brightness[3] = {kMinorBrightness, kMajorBrightness, kSuperBrightness};
     for (int i = 0; i < 3; ++i) {
         if (levels_[i].vertexCount == 0) {
@@ -137,6 +188,53 @@ void Renderer::draw(const std::array<float, 16>& viewProj, int viewportW, int vi
         glDrawArrays(GL_LINES, 0, levels_[i].vertexCount);
     }
     glBindVertexArray(0);
+}
+
+void Renderer::draw3d(const std::array<float, 16>& viewProj,
+                     const std::array<float, 16>& model, int viewportW, int viewportH) {
+    glViewport(0, 0, viewportW, viewportH);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST);
+
+    relleno3d_.use();
+    relleno3d_.setMatrix4("uViewProj", viewProj);
+    relleno3d_.setMatrix4("uModel", model);
+
+    // 1) Suelo coloreado: con polygon offset empujado atras para que las
+    //    lineas LOD (coplanares, z = 0) ganen siempre el depth test.
+    if (suelo3d_.vertexCount > 0) {
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(2.0f, 2.0f);
+        glBindVertexArray(suelo3d_.vao);
+        glDrawArrays(GL_TRIANGLES, 0, suelo3d_.vertexCount);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+    }
+
+    // 2) Prismas: opacos, sin offset (la altura los separa del suelo).
+    if (prismas3d_.vertexCount > 0) {
+        glBindVertexArray(prismas3d_.vao);
+        glDrawArrays(GL_TRIANGLES, 0, prismas3d_.vertexCount);
+    }
+
+    // 3) Lineas LOD por nivel, con el MISMO bufer y shader del modo 2D: el
+    //    modelo tumba la hoja XY y aplica el angulo del grupo. Sin blending:
+    //    alfas 1 y depth test resuelven el orden.
+    shader_.use();
+    shader_.setMatrix4("uViewProj", viewProj);
+    shader_.setMatrix4("uModel", model);
+    const float brightness[3] = {kMinorBrightness, kMajorBrightness, kSuperBrightness};
+    for (int i = 0; i < 3; ++i) {
+        if (levels_[i].vertexCount == 0) {
+            continue;
+        }
+        const float b = brightness[i];
+        shader_.setVec4("uColor", b, b, b, 1.0f);
+        glBindVertexArray(levels_[i].vao);
+        glDrawArrays(GL_LINES, 0, levels_[i].vertexCount);
+    }
+    glBindVertexArray(0);
+    glDisable(GL_DEPTH_TEST);
 }
 
 } // namespace render
