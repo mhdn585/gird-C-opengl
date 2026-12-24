@@ -68,7 +68,7 @@ void Secuencia::tick(double dt) {
         if (p >= 1.0) {
             est_.planoVisible = false;
             // Handoff a la fase de giro (desviacion intencional, no existe en
-            // el HTML): la etapa 3 no llega hasta completar los 20°. Un tick
+            // el HTML): la etapa 3 no llega hasta completar los 60°. Un tick
             // sigue cerrando UNA sola fase.
             fase_ = FaseSecuencia::Giro;
             tGiro_ = 0.0;
@@ -83,7 +83,7 @@ void Secuencia::tick(double dt) {
         // la caja (op. 1, modelo T·G·S) o del volumen (op. 2, T(piv)·G·T(-piv)).
         est_.rotGrupoX = kAnguloGiro * easeInOutQuad(p);
         if (p >= 1.0) {
-            est_.rotGrupoX = kAnguloGiro;  // 20° exactos, sin residuo de easing
+            est_.rotGrupoX = kAnguloGiro;  // 60° exactos, sin residuo de easing
             etapa_ = Etapa::Cubo;
             fase_ = FaseSecuencia::Ninguna;
         }

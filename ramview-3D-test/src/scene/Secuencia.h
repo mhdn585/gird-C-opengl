@@ -16,7 +16,7 @@ enum class FaseSecuencia { Ninguna, Tumbado, Extrusion, Giro };
 /// Transformadas visibles derivadas del estado de la secuencia.
 /// Escala/plano/box mapean 1:1 los objetos LineSegments del HTML.
 struct EstadoEscena {
-    double rotGrupoX = 0.0;   // giro del grupo: tumbado (-pi/2 * e), luego fase Giro (+20° * e)
+    double rotGrupoX = 0.0;   // giro del grupo: tumbado (-pi/2 * e), luego fase Giro (+60° * e)
     double rotGrupoY = 0.0;   // lo inyecta la app desde Rotacion en etapa 3
     double rotPlanoX = 0.0;   // el plano se tumba sobre si mismo tras el handoff
     double escalaCajaY = 0.001;  // caja BoxGeometry(2,1,2): alto base 1
@@ -32,9 +32,9 @@ public:
     static constexpr double kDurTumbado = 0.9;    // s
     static constexpr double kDurExtrusion = 1.2;  // s
     static constexpr double kDurGiro = 0.9;       // s
-    /// Inclinacion final de correccion sobre el eje X: 20° exactos (pi/9).
+    /// Inclinacion final de correccion sobre el eje X: 60° exactos (pi/3).
     /// Desviacion intencional pedida explicitamente: no existe en el HTML.
-    static constexpr double kAnguloGiro = kPi / 9.0;
+    static constexpr double kAnguloGiro = kPi / 3.0;
 
     explicit Secuencia(const ConfDemo& conf) : conf_(conf) {}
 

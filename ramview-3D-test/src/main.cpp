@@ -4,7 +4,7 @@
 /// Opcion 1 (la del HTML): un cuadrado 2D vive frente a la camara (etapa 1);
 /// un click (o Espacio) dispara la secuencia: el cuadrado se tumba en el
 /// mundo 3D, se extruye hacia arriba hasta volverse cubo con el cuadrado
-/// como base y gira 20° sobre el eje X (etapa 2); en etapa 3 se rota
+/// como base y gira 60° sobre el eje X (etapa 2); en etapa 3 se rota
 /// arrastrando sobre su centro desde esa pose inclinada.
 /// Opcion 2: lo mismo con una cuadricula de N celdas (2..100) que se tumba
 /// como piso y se extruye en columnas de altura decreciente (celda 1 la mas
@@ -47,8 +47,8 @@ using WindowPtr = std::unique_ptr<GLFWwindow, WindowDeleter>;
 constexpr const char* kEtiquetaEtapa1 = "Etapa 1: Mundo 2D — Cuadrado 2D";
 constexpr const char* kEtiquetaTumbado = "Transición: el cuadrado se tumba en el mundo 3D…";
 constexpr const char* kEtiquetaExtrusion = "Extrusión automática: el plano se convierte en cubo…";
-constexpr const char* kEtiquetaGiro = "Giro de corrección: el cubo se inclina 20° sobre el eje X…";
-constexpr const char* kEtiquetaEtapa3 = "Etapa 3: Cubo 3D — Inclinado 20°, arrastra para rotarlo";
+constexpr const char* kEtiquetaGiro = "Giro de corrección: el cubo se inclina 60° sobre el eje X…";
+constexpr const char* kEtiquetaEtapa3 = "Etapa 3: Cubo 3D — Inclinado 60°, arrastra para rotarlo";
 constexpr const char* kBotonSiguiente = "Siguiente etapa →";
 constexpr const char* kBotonPuntos = "…";
 constexpr const char* kBotonReiniciar = "Reiniciar ↺";
@@ -306,9 +306,9 @@ bool Demo::iniciar(const scene::SeleccionDemo& sel) {
         etiquetaExtrusion_ = std::format(
             "Extrusión automática: las {} celdas suben a alturas distintas…", sel_.celdas);
         etiquetaGiro_ = std::format(
-            "Giro de corrección: las {} columnas se inclinan 20° sobre el eje X…", sel_.celdas);
+            "Giro de corrección: las {} columnas se inclinan 60° sobre el eje X…", sel_.celdas);
         etiquetaEtapa3_ = std::format(
-            "Etapa 3: Cuadrícula 3D — {} columnas inclinadas 20°", sel_.celdas);
+            "Etapa 3: Cuadrícula 3D — {} columnas inclinadas 60°", sel_.celdas);
     }
 
     if (!glfwInit()) {
@@ -385,9 +385,9 @@ void Demo::bucle() {
             dirty_ = true;
             const bool cambioEtapa = secuencia_.etapa() != etapaAntes;
             if (cambioEtapa) {
-                // Transicion -> Cubo: el arrastre HEREDA los 20° del giro como
+                // Transicion -> Cubo: el arrastre HEREDA los 60° del giro como
                 // pose neutra (pintar pasa a usar rotacion_.x() justo ahora;
-                // sembrar evita el salto de 20° y el clamp ±pi/2 cuenta desde
+                // sembrar evita el salto de 60° y el clamp ±pi/2 cuenta desde
                 // aqui).
                 rotacion_.sembrar(scene::Secuencia::kAnguloGiro);
             }
@@ -416,7 +416,7 @@ void printHint(const scene::SeleccionDemo& sel) {
                                  sel.celdas, e.cols, e.rows);
     }
     std::cout << "  - Clic (o Espacio): siguiente etapa / reiniciar.\n"
-                 "  - Tras la extrusión: giro automatico de 20° sobre el eje X.\n"
+                 "  - Tras la extrusión: giro automatico de 60° sobre el eje X.\n"
                  "  - Etapa 3: arrastra con el boton izquierdo para rotar el cubo\n"
                  "    desde esa pose inclinada (limite ±90° relativos al giro).\n"
                  "  - En esta consola: medidor en vivo del angulo del eje X.\n"

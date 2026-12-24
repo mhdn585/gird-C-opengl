@@ -43,16 +43,16 @@ int main() {
     r.arrastrar(100000.0, 0.0);
     check(cerca(r.objetivoY(), 0.8 + 800.0), "Y sin limite");
 
-    // --- sembrar(): pose neutra 20°, limite +/-pi/2 RELATIVO a la base ---
+    // --- sembrar(): pose neutra 60°, limite +/-pi/2 RELATIVO a la base ---
     Rotacion g;
-    g.sembrar(kPi / 9.0);
-    check(cerca(g.x(), kPi / 9.0), "sembrar: el actual nace en 20° (handoff sin saltos)");
-    check(cerca(g.objetivoX(), kPi / 9.0), "sembrar: el objetivo nace en 20°");
+    g.sembrar(kPi / 3.0);
+    check(cerca(g.x(), kPi / 3.0), "sembrar: el actual nace en 60° (handoff sin saltos)");
+    check(cerca(g.objetivoX(), kPi / 3.0), "sembrar: el objetivo nace en 60°");
     check(g.converge(), "sembrar no anima: converge al instante");
     g.arrastrar(0.0, 100000.0);
-    check(cerca(g.objetivoX(), kPi / 9.0 + kPi / 2.0, 1e-12), "techo relativo: 20° + 90° = 110°");
+    check(cerca(g.objetivoX(), kPi / 3.0 + kPi / 2.0, 1e-12), "techo relativo: 60° + 90° = 150°");
     g.arrastrar(0.0, -200000.0);
-    check(cerca(g.objetivoX(), kPi / 9.0 - kPi / 2.0, 1e-12), "suelo relativo: 20° - 90° = -70°");
+    check(cerca(g.objetivoX(), kPi / 3.0 - kPi / 2.0, 1e-12), "suelo relativo: 60° - 90° = -30°");
     g.reset();
     check(cerca(g.x(), 0.0) && cerca(g.objetivoX(), 0.0), "reset anula la base sembrada");
     g.arrastrar(0.0, 100000.0);

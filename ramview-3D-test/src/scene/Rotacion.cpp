@@ -8,7 +8,7 @@ namespace scene {
 void Rotacion::arrastrar(double dxPx, double dyPx) {
     objetivoY_ += dxPx * kSensibilidad;
     objetivoX_ += dyPx * kSensibilidad;
-    // Limite RELATIVO a la pose neutra (baseX_ = 20° tras el giro automatico).
+    // Limite RELATIVO a la pose neutra (baseX_ = 60° tras el giro automatico).
     objetivoX_ = std::clamp(objetivoX_, baseX_ - kLimiteX, baseX_ + kLimiteX);
 }
 
