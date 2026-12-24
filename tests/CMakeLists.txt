@@ -49,6 +49,14 @@ add_executable(test_ram3d test_ram3d.cpp)
 target_link_libraries(test_ram3d PRIVATE ramview_core)
 add_test(NAME ram3d COMMAND test_ram3d)
 
+add_executable(test_cam3d test_cam3d.cpp)
+target_link_libraries(test_cam3d PRIVATE ramview_core)
+add_test(NAME cam3d COMMAND test_cam3d)
+
+add_executable(test_secuencia3d test_secuencia3d.cpp)
+target_link_libraries(test_secuencia3d PRIVATE ramview_core)
+add_test(NAME secuencia3d COMMAND test_secuencia3d)
+
 # --- pipeline completo sin GUI: /proc falso -> scan -> layout -> geometria ---
 add_executable(test_pipeline test_pipeline.cpp ../src/app/RamPoller.cpp)
 target_link_libraries(test_pipeline PRIVATE ramview_core ramview_proc)
