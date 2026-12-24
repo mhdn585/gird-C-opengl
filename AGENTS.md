@@ -8,7 +8,10 @@ derivada de `MemTotal`, sin menú ni entrada de dimensiones); los procesos se
 leen de `/proc` cada segundo y rellenan celdas ordenadas por PSS descendente con
 color de mapa de calor. Evolución directa del visor `grid2d` (el binario, el
 `project()` de CMake y la librería se renombraron: `ramview`, `ramview_core`,
-`ramview_proc`). README, comentarios y UI en español — mantener la coherencia.
+`ramview_proc`). Desde la integración del port 3D, **Espacio** alterna mapa 2D
+↔ relieve 3D (la cuadrícula tumba, cada proceso se extruye a una altura según
+sus MiB y la escena gira 60° sobre X; ver invariantes 3D abajo). README,
+comentarios y UI en español — mantener la coherencia.
 
 - **Idioma:** los agentes deben responder al usuario en el chat **en español**.
 - `README.md` (español) is the user-facing doc; when behavior changes, update it
@@ -24,7 +27,7 @@ color de mapa de calor. Evolución directa del visor `grid2d` (el binario, el
 
 ```sh
 cmake -S . -B build && cmake --build build -j        # configure+build (Release default)
-ctest --test-dir build --output-on-failure           # 9 suites: grid, gridlod, camera, ram_layout, units, heatmap, fillrects, fillgeom, pipeline
+ctest --test-dir build --output-on-failure           # 14 suites: grid, gridlod, camera, ram_layout, units, heatmap, fillrects, fillgeom, pipeline, mat4, rotacion, ram3d, cam3d, secuencia3d
 ctest --test-dir build -R fillgeom -V                # single suite
 cmake --build build-san -j && ctest --test-dir build-san --output-on-failure   # ASan+UBSan
 sudo ./build/ramview                                  # app: root + sesión gráfica
@@ -52,11 +55,15 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 - No test framework: cada `tests/test_*.cpp` es un exe standalone con su helper
   `check()`; registrar suites en `tests/CMakeLists.txt` vía `add_test`.
   `test_pipeline` compila además `../src/app/RamPoller.cpp` (es código sin GL).
+  Ojo: los asserts que reporta `check()` se deduplican por línea de código
+  (`std::source_location`) — un `check()` dentro de un bucle cuenta 1, no por
+  iteración; el exit code lo marca solo `failures`.
 
 ## Architecture boundaries (enforced by convention, not tooling)
 
-- `ramview_core` = `src/scene/` (Grid, GridLod, Camera2D, RamLayout): pure,
-  nunca `<GL/glew.h>` ni GLFW — eso mantiene los suites headless. Todo el
+- `ramview_core` = `src/scene/` (Grid, GridLod, Camera2D, RamLayout + la capa
+  3D Mat4, Rotacion, Ram3D, Cam3D, Secuencia3D): pure, nunca `<GL/glew.h>` ni
+  GLFW — eso mantiene los suites headless. Todo el
   OpenGL vive en `src/render/` + `src/app/Application.cpp`.
 - `ramview_proc` = **las mismas fuentes** de `ramview/src/proc/` compiladas por
   el CMake raíz (no es una copia). Dirección única: la raíz referencia a
@@ -126,6 +133,44 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 - Zoom asimétrico a propósito (`Camera2D::fit`): out 100× el fit; in
   `min(fit/100, 1/64)` — el suelo de 64 px/celda importa en grids enormes.
 
+## 3D-mode invariants (integración de ramview-3D-test — NO "re-sincronizar" con la demo)
+
+- Espacio SOLO en la raíz (la demo conserva píldora/clic). `Secuencia3D`:
+  ida tumbado 0,9 s → extrusión 1,2 s → giro 0,9 s (duraciones/easing de la
+  demo); vuelta en espejo regiro → pliegue → levantado, capturando la pose del
+  arrastre al empezar (sin saltos). Con `activa()` toda entrada teclado/ratón
+  se ignora, como `bloqueada()`.
+- **Espacio pre-tumbado** (`Ram3D`): hoja en XY con z = 0 y centro en
+  `origin_` (forzado al centro EXACTO de la grid al entrar), extrusión hacia
+  +Z. Una sola matriz rígida rige el suelo, los prismas y las líneas:
+  `Cam3D::modeloEscena3D = T(P)·Rx·Ry·T(−P)`, `P = (0, 0, hMax/2)`. La demo
+  ocultaba el plano tras el handoff y pivotaba la caja aparte — aquí la
+  escena es rígida y el plano visible: desviación INTENCIONAL, no un bug que
+  devolver a la demo.
+- Unidad de mundo = 1 celda (no el lado 2 de la demo); se conservan las
+  PROPORCIONES: factor de altura de cámara 0,632·d ⇒ ~27° de elevación,
+  `poseConProgreso` y pivote al centro del volumen como el lookAt corregido.
+- Alturas **por proceso, nunca por página**: `alturasProcesos` usa el mismo
+  `v = pss/maxPss` de `heatColor`; `hMax = 0,25·min(cols,rows)`
+  (`kFraccionHMax`), `hMin = 0,125·hMax`. Los ≤3 rects de un span suben a la
+  MISMA altura (prisma de 5 caras, 30 verts/rect, laterales color×0.6, sin
+  base: la tapa el suelo).
+- Líneas: el modo 3D **reutiliza los VBO LOD del 2D** (el shader de grid gana
+  `uModel`: XY plano + matriz = suelo). Relleno 3D = buffers aparte de 6
+  floats `(x,y,z,r,g,b)`: suelo SIN el clamp de 1 px (es un truco de
+  ortografía 2D), prismas se re-sube solo si cambia `progresoExtrusion()` o hay
+  snapshot. Con `GL_DEPTH_TEST` + polygon offset en el suelo el orden de
+  emisión deja de importar (el apilado liviano→pesado solo rige en 2D).
+- El 2D no se entera: `Camera2D` intacto durante el 3D; al terminar la vuelta
+  `refreshGeometry()` re-encuadra LOD/re-base al 2D y el relleno se re-sube
+  con clamp. En reposo 3D cero GL (regla del dirty-flag).
+- Hover en 3D = `celdaBajoCursor3D` (raycast cursor→plano de la hoja,
+  inverso exacto de `P·V·M`; la torre que tapa el suelo no cambia el título:
+  se lee la celda DEL SUELO, decidido así en el diseño). Rueda en 3D = dolly
+  0,5×–4× sobre la distancia de fit (base 1,15).
+- El bucle de animación pasa a `glfwWaitEventsTimeout(1/60)` SOLO con
+  secuencia/arrastre activos; en reposo vuelve a 0,25 (no convertir en 60 Hz).
+
 ## Runtime gotchas
 
 - **Hilo de sondeo (`RamPoller`)**: escanea `/proc` cada 1 s fuera del hilo de
@@ -149,19 +194,28 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 
 ## Verification conventions
 
-- GUI verificada e2e con `xdotool` + `xwd` + ffmpeg pixel analysis. Localizar
+- GUI verificada e2e con `xdotool` + `xwd` + pixel analysis. Localizar
   la ventana **por PID** (`xdotool search --pid`): los window IDs se reutilizan
-  entre carreras. **`xwd` usa `-out` (no `-outfile`)** y xwd→rgb24 con
-  `ffmpeg -f rawvideo -pix_fmt rgb24` + ffprobe para las dimensiones.
+  entre carreras. **Antes de `xdotool key`, `xdotool windowactivate --sync`**:
+  las teclas sintéticas a una ventana sin foco se pierden (el título del poller
+  sigue cambiando y parece que la app "ignora" Espacio). **`xwd` usa `-out` (no
+  `-outfile`)**; este ffmpeg NO tiene demuxer `xwd`: parsear el header en python
+  (big-endian: w/h en offsets 16/20, stride en 48, header 107 B) y leer el
+  raster desde `len(archivo) − stride·h` — entre cabecera y raster hay una
+  colormap (3072 B = 256×12) que cambia según el visual; píxeles uint32
+  LSB-first XRGB con masks del header.
 - WM recorta el área cliente (~1266x668 para 1280x720 pedido) y la cámara hace
   fit al framebuffer INICIAL — derivar cuentas de píxel de una captura de
   referencia, no del tamaño pedido.
 - Sin sudo valerse de `RAMVIEW_ALLOW_NONROOT=1` (propios procesos: el heatmap
-  se ve igual, con menos spans). Señal de vida del poller en e2e: el título
+  se ve igual, con menos spans; con ~65 procesos el relleno ocupa ~1/4 de la
+  grid: para probar hover 3D mover el cursor a una zona COLOREADA de la captura
+  anterior, no al centro geométrico). Señal de vida del poller en e2e: el título
   cambia solo entre capturas (uso de RAM fluctúa) — con el cursor SOBRE la
   cuadrícula el título lo cambia el hover, no el poller (falso positivo);
-  mantén el ratón fuera de la ventana al medir.
-- Verificación mínima de una sesión: `build/` y `build-san/` verdes (9 suites),
+  mantén el ratón fuera de la ventana al medir. En 3D el título lleva además la
+  fase (`— 3D: …`): que lo muestre tras Espacio prueba secuencia+handoff.
+- Verificación mínima de una sesión: `build/` y `build-san/` verdes (14 suites),
   `ramview/` aislado verde (3 suites), y una captura e2e analizada por píxeles.
   Si se tocó la demo: `ramview-3D-test/` aislado verde (6 suites) con su e2e.
 
@@ -177,7 +231,9 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 ## grid2d/ (snapshot legado — no tocar)
 
 - Copia congelada del visor `grid2d` (extraída de `af58a18`, antes de la poda):
-  su propio `CMakeLists.txt` autocontenible (`project(grid2d)`, 5 suites), su
+  su propio `CMakeLists.txt` autocontenible (`project(grid2d)`, 5 suites: grid,
+  gridlod, camera, menu_input, fill — tres comparten nombre con suites de la
+  raíz, otro motivo para correr `ctest -R` solo dentro de su `--test-dir`), su
   README de la época y su doc de agentes como `AGENTS.legacy.md` (NO son
   instrucciones vigentes).
 - Reglas: inmutable — no portarle cambios de ramview, no "modernizarlo", no
@@ -195,7 +251,15 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 - El nombre lleva `>`, así que citarlo SIEMPRE (`'2d>3d'`) o bash lo toma como
   redirección.
 
-## ramview-3D-test/ — port activo de la demo (subproyecto independiente)
+## ramview-3D-test/ — port de la demo, AHORA INTEGRADO a la raíz (subproyecto independiente)
+
+- Su mecánica quedó portada a `src/scene/{Mat4,Rotacion,Ram3D,Cam3D,Secuencia3D}`
+  y el modo 3D de la app (ver invariantes 3D arriba). La demo NO se borra ni se
+  re-sincroniza: sigue construyéndose aislada como referencia del comportamiento
+  fiel al HTML. Las desviaciones listas abajo siguen vigentes DENTRO de la demo;
+  la integración añadió las suyas propias (documentadas en README/AGENTS.md:
+  unidad = celda, extrusión por proceso con altura según MiB, escena rígida con
+  color+profundidad, vuelta en espejo con Espacio).
 
 - Autocontenido como `grid2d/` y `ramview/`: la raíz no lo construye ni lo
   referencia. Build/test aislado: `cmake -S ramview-3D-test -B
