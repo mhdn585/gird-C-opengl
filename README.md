@@ -188,11 +188,15 @@ depende de la raíz en ninguna dirección.
 ## ramview-3D-test/ (demo 2D→3D)
 
 Port a C++/OpenGL de la demo Three.js `'2d>3d/cubo2d-a-3d.html`: un cuadrado
-2D se tumba en el mundo 3D y se extruye **hacia arriba** hasta volverse cubo
-2×2×2 (el cuadrado queda como base del cubo). Antes de abrir la ventana muestra
-un **menú de terminal** con dos demos: `1` = cubo clásico, `2` = cuadrícula de
-N celdas (2–100) que se tumba como piso y se extruye en columnas de altura
-decreciente (celda 1 la más alta). Subproyecto autocontenido —la raíz no lo
+2D se tumba en el mundo 3D, se extruye **hacia arriba** hasta volverse cubo
+2×2×2 (el cuadrado queda como base del cubo) y gira **60° sobre el eje X**
+como corrección final; la etapa 3 rota arrastrando desde esa pose (±90°
+relativos, rango absoluto −30°…+150°) y la consola muestra un **medidor en
+vivo del ángulo del eje X** (línea `\r`, el mismo escalar que se pinta).
+Antes de abrir la ventana muestra un **menú de terminal** con dos demos:
+`1` = cubo clásico, `2` = cuadrícula de N celdas (2–100) que se tumba como
+piso y se extruye en columnas de altura decreciente (celda 1 la más alta),
+con el mismo giro final. Subproyecto autocontenido —la raíz no lo
 construye—, ventanas sin root y 6 suites aisladas:
 
 ```sh
