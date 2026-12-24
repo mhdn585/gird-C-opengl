@@ -221,7 +221,9 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 
 ## Git
 
-- Work happens on `main` (remote `origin/main`; no branches/PR flow yet).
+- Work happens on `dev` (rama de pruebas). `main`/`origin/main` queda
+  estable: solo recibe merges de `dev` cuando está verde (decisión del
+  usuario — no commitear directo a `main`, no push sin pedirlo).
 - Commit messages are Spanish, lowercase, `tipo: asunto` — the types seen in
   history: `funcionalidad:`, `arreglo:`, `cambio:`, `documentación:`.
 - `.gitignore` covers `build/` and `build-san/` with patterns that match at any

@@ -210,7 +210,8 @@ aleatorio desaparecieron con el menú: la cuadrícula ya no la pide el usuario.
 
 ## Git
 
-- Trabajo directo sobre `main` (remoto `origin/main`).
+- Trabajo diario sobre `dev` (pruebas); `main` (remoto `origin/main`) solo
+  recibe merges de `dev` cuando está verde.
 - Mensajes en español, minúscula, `tipo: asunto` (`funcionalidad:`,
   `arreglo:`, `cambio:`, `documentación:`).
 - `.gitignore` cubre `build/` y `build-san/` a cualquier profundidad
