@@ -75,6 +75,13 @@ private:
     void accionBoton();
     void refrescarUI();
     void pintar();
+    /// Angulo actual del elemento sobre el eje X, en grados: el MISMO escalar
+    /// que pintar() mete en rotacionX() (rotacion_ heredado en etapa 3, el de
+    /// la secuencia en las fases automaticas), asi la consola no puede
+    /// discrepar del dibujo ni durante el lerp del arrastre.
+    [[nodiscard]] double gradosEjeX() const;
+    /// Linea viva de consola (\\r): solo se llama cuando hubo frame nuevo.
+    void emitirMedidor();
 
     static Demo* desdeVentana(GLFWwindow* w) {
         return static_cast<Demo*>(glfwGetWindowUserPointer(w));
@@ -269,6 +276,18 @@ void Demo::pintar() {
     render_.dibujarPildora();
 }
 
+double Demo::gradosEjeX() const {
+    const double rad = secuencia_.etapa() == scene::Etapa::Cubo
+                           ? rotacion_.x()                        // pose heredada del giro
+                           : secuencia_.estado().rotGrupoX;        // tumbado/extrusion/giro
+    return rad * 180.0 / scene::kPi;
+}
+
+void Demo::emitirMedidor() {
+    // Los espacios finales tapan restos de valores previos mas largos.
+    std::cout << std::format("\rEje X: {:+6.1f}°   ", gradosEjeX()) << std::flush;
+}
+
 Demo::~Demo() {
     if (cursorMano_ != nullptr) {
         glfwDestroyCursor(cursorMano_);
@@ -384,8 +403,10 @@ void Demo::bucle() {
             pintar();
             dirty_ = false;
             glfwSwapBuffers(ventana_.get());
+            emitirMedidor();  // el repaint es el reloj del medidor: sin frame, sin salida
         }
     }
+    std::cout << "\n" << std::flush;  // cierra la linea viva antes de los mensajes de salida
 }
 
 void printHint(const scene::SeleccionDemo& sel) {
@@ -398,6 +419,7 @@ void printHint(const scene::SeleccionDemo& sel) {
                  "  - Tras la extrusión: giro automatico de 20° sobre el eje X.\n"
                  "  - Etapa 3: arrastra con el boton izquierdo para rotar el cubo\n"
                  "    desde esa pose inclinada (limite ±90° relativos al giro).\n"
+                 "  - En esta consola: medidor en vivo del angulo del eje X.\n"
                  "  - Ctrl+C o Ctrl+Q: salir.\n";
 }
 
