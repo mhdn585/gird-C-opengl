@@ -51,6 +51,18 @@ programa sale con error ≠ 0 **sin abrir ventana**). Luego, para ambas demos:
 del botón viven en el título de la ventana** (OpenGL core no tiene texto sin
 atlante de fuentes; ver desviaciones).
 
+### Medidor del eje X en consola
+
+Además del título, la terminal muestra una **línea viva** (`\r`) con el ángulo
+del cubo sobre el eje X en grados absolutos, 1 decimal y signo explícito
+(`Eje X:  +20.0°`). Lee el **mismo escalar que `pintar()`** aplica a `rotacionX`
+—`rotacion_.x()` en etapa 3, `estado().rotGrupoX` en las fases automáticas—, así
+no puede discrepar del dibujo ni durante el lerp del arrastre. Emite solo cuando
+hubo frame nuevo (el repaint es su reloj): 0→−90° durante el tumbado, 0→+20° en
+el giro, y −70°…+110° durante el arrastre (topes del clamp ±π/2 relativo a la
+base sembrada); en reposo no escribe nada. Es el análogo en texto del indicador
+`Ángulo actual: …°` que el ejemplo HTML del pedido llevaba en su panel DOM.
+
 ## Matemática: fidelidad a la demo y desviaciones intencionales
 
 - Cámara: perspectiva fov 45°, near 0,1, far 1000; `up = (0,1,0)`; orden de
@@ -119,6 +131,9 @@ src/main.cpp GLFW 3.3 core, bucle dirty-flag con glfwWaitEventsTimeout;
   (GLFW no tiene esas formas).
 - El CSS `#boton.activo` (rojo) está **muerto en la demo** (el JS nunca añade
   la clase): no se porta.
+- El medidor del eje X que el ejemplo HTML imprimía en su panel DOM vive aquí
+  en **stdout** (la demo C++ no pinta texto en pantalla): línea viva `\r`, ver
+  sección «Menú y etapas».
 - Las fórmulas usan píxeles del **framebuffer**; en pantallas HiDPI la demo
   CSS mediría 220 px lógicos ≠ 220 físicos, aquí es 220 físicos siempre.
 - El arrastre se limita a la ventana (GLFW) frente al `pointermove` global
@@ -150,5 +165,13 @@ captura con `xwd -out` y análisis de píxeles sobre PPM (umbral < 130 por MSAA
 - **Etapa 3 opción 2**: escalera decreciente — con 7×1, el tope de líneas del
   tercio izquierdo queda ~155 px más alto que el del derecho; con 3×3 la
   diferencia es menor (~33 px) porque el apilado fila-mayor compensa perspectiva.
+- **Medidor del eje X (stdout, medido 2026-12)**: el log (valores separados por
+  `\r`, parsear con `Eje X:\s*([+-]\d+\.\d)`) arranca en 0.0, alcanza −90.0 en
+  el tumbado, aterriza en +20.0 exacto al terminar el giro, y responde al
+  arrastre: drag de +260 px satura en +110.0 y uno de −440 px (suficiente
+  recorrido: desde el techo hay que cubrir 180° ≈ 393 px) en −70.0; tras 1,5 s
+  de reposo el log deja de crecer. El smoke `-san` emite los valores sin
+  reportes. Nota: `grep -c` cuenta líneas y todo el medidor es UNA línea: usa
+  `grep -oc`/parseo por `\r`.
 - El menú re-pregunta lo inválido (probar con `printf 'x\n2\n101\n9\n'`) y el
   título de etapa 3 aparece tras ~3,0 s (0,9 + 1,2 + 0,9; antes del giro, ~2,1 s).

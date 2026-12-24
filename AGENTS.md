@@ -229,7 +229,11 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   `Secuencia::progresoExtrusion()` (composición de matrices por modo vive en
   `Demo::pintar`, el renderer consume matrices ya compuestas).
 - Sin texto en pantalla: la píldora blanca (250×52 px, abajo-centro) es el
-  botón y la etiqueta de etapa va en el TÍTULO de la ventana; desviaciones
-  completas en `ramview-3D-test/README.md`.
+  botón y la etiqueta de etapa va en el TÍTULO de la ventana; ÚNICA excepción
+  de "salida de texto": el **medidor del eje X en stdout** (línea viva `\r`,
+  1 decimal con signo; lee el mismo escalar que `pintar()` —`rotacion_.x()` en
+  etapa 3, `estado().rotGrupoX` en la secuencia— y solo emite cuando hubo
+  frame nuevo, nada en reposo; rangos −90° tumbado, +20° giro, −70/+110° en el
+  arrastre). Desviaciones completas en `ramview-3D-test/README.md`.
 - Sus líneas blancas caen en bordes de píxel exactos: para medirlas por píxeles
   usar umbral < 130 (cobertura MSAA ~50 %), no 200.
