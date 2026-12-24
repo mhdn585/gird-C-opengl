@@ -34,9 +34,8 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
 
 - Si `build-san/` no existe: `cmake -S . -B build-san -DCMAKE_BUILD_TYPE=Debug
   -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"`.
-  Done means both trees compile clean and pass `ctest`.
-- **Tras el renombrado grid2d→ramview, un `build/` viejo con cache de CMake
-  caduca**: hay que `rm -rf build build-san` y reconfigurar.
+  Sesión verde = ambos árboles (`build/` y `build-san/`) compilan sin warnings
+  y pasan `ctest`.
 - Tests headless y sin root; el *configure* exige glfw3/glew/gl (pkg-config)
   porque el target `ramview` también se configura. No hay lint/format ni CI.
 - Hooks de entorno SOLO para verificación sin sudo (no documentar como flujo
@@ -159,7 +158,9 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   referencia, no del tamaño pedido.
 - Sin sudo valerse de `RAMVIEW_ALLOW_NONROOT=1` (propios procesos: el heatmap
   se ve igual, con menos spans). Señal de vida del poller en e2e: el título
-  cambia solo entre capturas (uso de RAM fluctúa).
+  cambia solo entre capturas (uso de RAM fluctúa) — con el cursor SOBRE la
+  cuadrícula el título lo cambia el hover, no el poller (falso positivo);
+  mantén el ratón fuera de la ventana al medir.
 - Verificación mínima de una sesión: `build/` y `build-san/` verdes (9 suites),
   `ramview/` aislado verde (3 suites), y una captura e2e analizada por píxeles.
   Si se tocó la demo: `ramview-3D-test/` aislado verde (6 suites) con su e2e.
@@ -210,12 +211,16 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   inferior), cámara 3D subiendo `5·e` (no `6·e`) CON OBJETIVO QUE SUBE AL
   CENTRO DEL CUBO (`(0, lado/2, 0)` → cubo centrado exacto en pantalla),
   rotación de etapa 3 pivotando en el centro del cubo (`T·G·S`, no `G·T·S`),
-  y la opción 2 del menú, que no existe en el HTML. Lo demás: cuadrado de
-  220 px exactos en frente (`d = LADO·H/(TAM·2·tan(fov/2))`, identidad fijada
-  por `test_pose`), tumbado (0,9 s) → extrusión (1,2 s), `easeInOutQuad`,
-  Euler orden `XYZ` de Three.js (Rx·Ry·Rz), arrastre 0,008 rad/px con clamp
-  ±π/2 y lerp `min(1, dt·12)`. Cualquier "simplificación" de esas
-  fórmulas/tiempos rompe la fidelidad: consultar la demo antes de cambiarlas.
+  el GIRO FINAL DE 20° sobre X como tercera fase automática en ambas opciones
+  (`FaseSecuencia::Giro`, `kAnguloGiro = π/9`, cámara quieta durante el giro,
+  sin la línea roja del ejemplo) y la pose neutra del arrastre SEMBRADA en
+  esos 20° (`Rotacion::sembrar`, clamp ±π/2 RELATIVO a la base), y la opción 2
+  del menú, que no existe en el HTML. Lo demás: cuadrado de 220 px exactos en
+  frente (`d = LADO·H/(TAM·2·tan(fov/2))`, identidad fijada por `test_pose`),
+  tumbado (0,9 s) → extrusión (1,2 s) → giro (0,9 s), `easeInOutQuad`, Euler
+  orden `XYZ` de Three.js (Rx·Ry·Rz), arrastre 0,008 rad/px con lerp
+  `min(1, dt·12)`. Cualquier "simplificación" de esas fórmulas/tiempos rompe
+  la fidelidad: consultar la demo antes de cambiarlas.
 - Opción 2: cuadrícula con la misma huella (lado 2 = 220 px) de factorización
   exacta casi cuadrada (`estructuraCuadricula`: 12→4×3, primos→franja N×1),
   cada celda sube como prisma con alturas lineales **2,0 → 0,25** en orden

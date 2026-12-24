@@ -2,8 +2,9 @@
 
 Demo interactiva que traduce **desde cero** (sin Three.js) el experimento
 `'2d>3d/cubo2d-a-3d.html`: un cuadrado 2D vive frente a la cámara; al pulsar
-el botón se tumba en el mundo 3D y se extruye hacia arriba hasta convertirse
-en cubo 2×2×2 —el cuadrado queda como **base**—, que luego se rota arrastrando.
+el botón se tumba en el mundo 3D, se extruye hacia arriba hasta convertirse
+en cubo 2×2×2 —el cuadrado queda como **base**—, gira 20° sobre el eje X como
+corrección final y luego se rota arrastrando.
 Un **menú de terminal** antes de abrir la ventana ofrece dos demos: opción 1,
 la del HTML; opción 2, una **cuadrícula de N celdas (2–100)** que se tumba
 como piso y se extruye en columnas de altura **decreciente** (celda 1 la más
@@ -43,8 +44,8 @@ programa sale con error ≠ 0 **sin abrir ventana**). Luego, para ambas demos:
 | Etapa | Qué se ve (op. 1 / op. 2) | Qué hacer |
 |---|---|---|
 | 1 | Cuadrado de 220 px / cuadrícula 2D de la **misma huella** subdividida en N celdas, centrado 40 px sobre el centro | Clic en la píldora o `Espacio`: inicia la transición |
-| 2 | Tumbado (0,9 s) + extrusión (1,2 s): la figura se tumba como piso y crece hacia arriba | Nada — el botón queda bloqueado («…») |
-| 3 | Cubo 2×2×2 / N prismas de altura decreciente | Arrastrar para rotar; clic/`Espacio` reinicia a etapa 1 |
+| 2 | Tumbado (0,9 s) + extrusión (1,2 s) + **giro 20° sobre X** (0,9 s): la figura se tumba como piso, crece hacia arriba y se inclina; la cámara queda en su pose 3D durante el giro | Nada — el botón queda bloqueado («…») |
+| 3 | Cubo 2×2×2 / N prismas **inclinados 20° sobre X** | Arrastrar para rotar **desde esa pose** (límite ±90° relativos al giro); clic/`Espacio` reinicia a etapa 1 |
 
 `Ctrl+C` / `Ctrl+Q` / cerrar ventana: salir. La **etiqueta de etapa y el texto
 del botón viven en el título de la ventana** (OpenGL core no tiene texto sin
@@ -59,7 +60,7 @@ atlante de fuentes; ver desviaciones).
   (lo fija `test_pose`: `lado · pxPorUnidad == 220`).
 - `offY = (H/2 − cy)/pxPorUnidad = 40·LADO/TAM` — invariante al tamaño de
   ventana: el cuadrado siempre queda 40 px sobre el centro.
-- Easing de ambas fases: `easeInOutQuad`; la cámara sube `5·e` unidades y su
+- Easing de las tres fases: `easeInOutQuad`; la cámara sube `5·e` unidades y su
   **objetivo** sube del suelo (−offY) al centro geométrico del cubo
   `(0, lado/2, 0)`: la pose 3D mira desde arriba (pitch ≈ 24,7° a 720p) y el
   cubo queda **exactamente centrado** en pantalla. Desviación intencional del
@@ -76,6 +77,17 @@ atlante de fuentes; ver desviaciones).
   del HTML): gira sobre sí y la base se despega del suelo al inclinarlo. En la
   opción 2 el bloque de prismas gira alrededor del centro del volumen
   `(0, kAlturaCeldaMax/2, 0)`.
+- **Giro final de 20° (tercera fase automática; no existe en el HTML, pedido
+  explícito — NO revertir citando la demo)**: tras la extrusión, `Secuencia`
+  entra en la fase `Giro` (`kDurGiro = 0,9 s`, `easeInOutQuad`, `kAnguloGiro =
+  π/9`) e inclina el elemento sobre el eje X alrededor de SU propio centro
+  (el mismo pivote del arrastre; techo hacia la cámara, como el
+  `rotation.x = +20°` del ejemplo HTML). La cámara no se mueve: ya está en su
+  pose 3D desde el handoff. Al heredar el control, `Demo` siembra
+  `Rotacion::sembrar(20°)`: los 20° son la **pose neutra del arrastre**
+  (handoff sin saltos), el límite ±π/2 se mide relativo a esa base y el
+  reinicio la devuelve a 0. A diferencia del ejemplo NO se dibuja la línea
+  roja del eje: la demo mantiene su estética de líneas blancas.
 - Opción 2 (sin equivalente en el HTML): `estructuraCuadricula(N)` da la
   factorización exacta más cuadrada (12→4×3, primos→franja N×1, cols ≥ rows);
   `alturasCeldas(N)` es una rampa lineal de **2,0 a 0,25** en el orden de la
@@ -100,7 +112,9 @@ src/main.cpp GLFW 3.3 core, bucle dirty-flag con glfwWaitEventsTimeout;
 
 - **Texto**: el botón y la etiqueta de etapa de la demo son DOM; aquí el botón
   es una píldora blanca dibujada (misma posición: abajo-centro, 250×52 px,
-  margen 40) sin glifos, y el texto va al título de la ventana.
+  margen 40) sin glifos, y el texto va al título de la ventana. Con el giro
+  añadido, la etiqueta de la fase `Giro` es nueva y la de etapa 3 ya no es el
+  literal del HTML (anuncia la inclinación de 20°).
 - **Cursores** `grab`/`grabbing` colapsan en un solo `POINTING_HAND`
   (GLFW no tiene esas formas).
 - El CSS `#boton.activo` (rojo) está **muerto en la demo** (el JS nunca añade
@@ -121,10 +135,20 @@ captura con `xwd -out` y análisis de píxeles sobre PPM (umbral < 130 por MSAA
   3×3) sin mover la huella, y el título indica celdas y reparto («Cuadrícula
   de 9 celdas (3×3)»).
 - **Etapa 3 opción 1**: cubo **centrado** — centroide a ~10 px de (W/2, H/2) —
-  con la base ~115 px bajo el centro. El arrastre mueve el centroide ~10 px
-  (pivote central).
+  ya con los 20° aplicados: la silueta queda comprimida vs el cubo recto
+  (medido 2026-12, umbral 130, coordenadas raíz con origen de ventana (5,29):
+  canto superior 232→251, borde inferior 474→453). El arrastre mueve el
+  centroide ~10 px (pivote central).
+- **Fase de giro (señales medidas)**: entre t≈2,0 s y t≈3,0 s tras el `Espacio`
+  el canto superior desciende ~19 px (techo hacia la cámara); los frames de
+  reposo de etapa 3 son idénticos por md5 en el área de la app (solo cambia
+  el panel del escritorio: excluir x<300 px de los hashes de root). Prueba de
+  cancelación: arrastrar 44 px hacia arriba (44·0,008 rad ≈ 20,2°) recupera
+  el bbox del cubo recto (232/474/534/745, ±1 px) — confirma los 20° exactos
+  y el seed del arrastre. En opción 2 los títulos «Giro de corrección…» y
+  «columnas inclinadas 20°» aparecen en sus ventanas de tiempo.
 - **Etapa 3 opción 2**: escalera decreciente — con 7×1, el tope de líneas del
   tercio izquierdo queda ~155 px más alto que el del derecho; con 3×3 la
   diferencia es menor (~33 px) porque el apilado fila-mayor compensa perspectiva.
 - El menú re-pregunta lo inválido (probar con `printf 'x\n2\n101\n9\n'`) y el
-  título de etapa 3 aparece tras ~2,1 s.
+  título de etapa 3 aparece tras ~3,0 s (0,9 + 1,2 + 0,9; antes del giro, ~2,1 s).
