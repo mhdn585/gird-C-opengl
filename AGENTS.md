@@ -211,10 +211,10 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   inferior), cámara 3D subiendo `5·e` (no `6·e`) CON OBJETIVO QUE SUBE AL
   CENTRO DEL CUBO (`(0, lado/2, 0)` → cubo centrado exacto en pantalla),
   rotación de etapa 3 pivotando en el centro del cubo (`T·G·S`, no `G·T·S`),
-  el GIRO FINAL DE 20° sobre X como tercera fase automática en ambas opciones
-  (`FaseSecuencia::Giro`, `kAnguloGiro = π/9`, cámara quieta durante el giro,
+  el GIRO FINAL DE 60° sobre X como tercera fase automática en ambas opciones
+  (`FaseSecuencia::Giro`, `kAnguloGiro = π/3`, cámara quieta durante el giro,
   sin la línea roja del ejemplo) y la pose neutra del arrastre SEMBRADA en
-  esos 20° (`Rotacion::sembrar`, clamp ±π/2 RELATIVO a la base), y la opción 2
+  esos 60° (`Rotacion::sembrar`, clamp ±π/2 RELATIVO a la base), y la opción 2
   del menú, que no existe en el HTML. Lo demás: cuadrado de 220 px exactos en
   frente (`d = LADO·H/(TAM·2·tan(fov/2))`, identidad fijada por `test_pose`),
   tumbado (0,9 s) → extrusión (1,2 s) → giro (0,9 s), `easeInOutQuad`, Euler
@@ -233,7 +233,7 @@ cmake -S ramview-3D-test -B ramview-3D-test/build && cmake --build ramview-3D-te
   de "salida de texto": el **medidor del eje X en stdout** (línea viva `\r`,
   1 decimal con signo; lee el mismo escalar que `pintar()` —`rotacion_.x()` en
   etapa 3, `estado().rotGrupoX` en la secuencia— y solo emite cuando hubo
-  frame nuevo, nada en reposo; rangos −90° tumbado, +20° giro, −70/+110° en el
+  frame nuevo, nada en reposo; rangos −90° tumbado, +60° giro, −30/+150° en el
   arrastre). Desviaciones completas en `ramview-3D-test/README.md`.
 - Sus líneas blancas caen en bordes de píxel exactos: para medirlas por píxeles
   usar umbral < 130 (cobertura MSAA ~50 %), no 200.

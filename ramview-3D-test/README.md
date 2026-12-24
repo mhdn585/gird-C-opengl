@@ -3,7 +3,7 @@
 Demo interactiva que traduce **desde cero** (sin Three.js) el experimento
 `'2d>3d/cubo2d-a-3d.html`: un cuadrado 2D vive frente a la cámara; al pulsar
 el botón se tumba en el mundo 3D, se extruye hacia arriba hasta convertirse
-en cubo 2×2×2 —el cuadrado queda como **base**—, gira 20° sobre el eje X como
+en cubo 2×2×2 —el cuadrado queda como **base**—, gira 60° sobre el eje X como
 corrección final y luego se rota arrastrando.
 Un **menú de terminal** antes de abrir la ventana ofrece dos demos: opción 1,
 la del HTML; opción 2, una **cuadrícula de N celdas (2–100)** que se tumba
@@ -44,8 +44,8 @@ programa sale con error ≠ 0 **sin abrir ventana**). Luego, para ambas demos:
 | Etapa | Qué se ve (op. 1 / op. 2) | Qué hacer |
 |---|---|---|
 | 1 | Cuadrado de 220 px / cuadrícula 2D de la **misma huella** subdividida en N celdas, centrado 40 px sobre el centro | Clic en la píldora o `Espacio`: inicia la transición |
-| 2 | Tumbado (0,9 s) + extrusión (1,2 s) + **giro 20° sobre X** (0,9 s): la figura se tumba como piso, crece hacia arriba y se inclina; la cámara queda en su pose 3D durante el giro | Nada — el botón queda bloqueado («…») |
-| 3 | Cubo 2×2×2 / N prismas **inclinados 20° sobre X** | Arrastrar para rotar **desde esa pose** (límite ±90° relativos al giro); clic/`Espacio` reinicia a etapa 1 |
+| 2 | Tumbado (0,9 s) + extrusión (1,2 s) + **giro 60° sobre X** (0,9 s): la figura se tumba como piso, crece hacia arriba y se inclina; la cámara queda en su pose 3D durante el giro | Nada — el botón queda bloqueado («…») |
+| 3 | Cubo 2×2×2 / N prismas **inclinados 60° sobre X** | Arrastrar para rotar **desde esa pose** (límite ±90° relativos al giro); clic/`Espacio` reinicia a etapa 1 |
 
 `Ctrl+C` / `Ctrl+Q` / cerrar ventana: salir. La **etiqueta de etapa y el texto
 del botón viven en el título de la ventana** (OpenGL core no tiene texto sin
@@ -55,11 +55,11 @@ atlante de fuentes; ver desviaciones).
 
 Además del título, la terminal muestra una **línea viva** (`\r`) con el ángulo
 del cubo sobre el eje X en grados absolutos, 1 decimal y signo explícito
-(`Eje X:  +20.0°`). Lee el **mismo escalar que `pintar()`** aplica a `rotacionX`
+(`Eje X:  +60.0°`). Lee el **mismo escalar que `pintar()`** aplica a `rotacionX`
 —`rotacion_.x()` en etapa 3, `estado().rotGrupoX` en las fases automáticas—, así
 no puede discrepar del dibujo ni durante el lerp del arrastre. Emite solo cuando
-hubo frame nuevo (el repaint es su reloj): 0→−90° durante el tumbado, 0→+20° en
-el giro, y −70°…+110° durante el arrastre (topes del clamp ±π/2 relativo a la
+hubo frame nuevo (el repaint es su reloj): 0→−90° durante el tumbado, 0→+60° en
+el giro, y −30°…+150° durante el arrastre (topes del clamp ±π/2 relativo a la
 base sembrada); en reposo no escribe nada. Es el análogo en texto del indicador
 `Ángulo actual: …°` que el ejemplo HTML del pedido llevaba en su panel DOM.
 
@@ -89,15 +89,17 @@ base sembrada); en reposo no escribe nada. Es el análogo en texto del indicador
   del HTML): gira sobre sí y la base se despega del suelo al inclinarlo. En la
   opción 2 el bloque de prismas gira alrededor del centro del volumen
   `(0, kAlturaCeldaMax/2, 0)`.
-- **Giro final de 20° (tercera fase automática; no existe en el HTML, pedido
+- **Giro final de 60° (tercera fase automática; no existe en el HTML, pedido
   explícito — NO revertir citando la demo)**: tras la extrusión, `Secuencia`
   entra en la fase `Giro` (`kDurGiro = 0,9 s`, `easeInOutQuad`, `kAnguloGiro =
-  π/9`) e inclina el elemento sobre el eje X alrededor de SU propio centro
-  (el mismo pivote del arrastre; techo hacia la cámara, como el
-  `rotation.x = +20°` del ejemplo HTML). La cámara no se mueve: ya está en su
+  π/3`) e inclina el elemento sobre el eje X alrededor de SU propio centro
+  (el mismo pivote del arrastre; techo hacia la cámara, en el sentido del
+  `rotation.x` positivo del ejemplo HTML, que usaba 20°). La cámara no se
+  mueve: ya está en su
   pose 3D desde el handoff. Al heredar el control, `Demo` siembra
-  `Rotacion::sembrar(20°)`: los 20° son la **pose neutra del arrastre**
-  (handoff sin saltos), el límite ±π/2 se mide relativo a esa base y el
+  `Rotacion::sembrar(60°)`: los 60° son la **pose neutra del arrastre**
+  (handoff sin saltos), el límite ±π/2 se mide relativo a esa base (rango
+  absoluto −30°…+150°) y el
   reinicio la devuelve a 0. A diferencia del ejemplo NO se dibuja la línea
   roja del eje: la demo mantiene su estética de líneas blancas.
 - Opción 2 (sin equivalente en el HTML): `estructuraCuadricula(N)` da la
@@ -126,7 +128,7 @@ src/main.cpp GLFW 3.3 core, bucle dirty-flag con glfwWaitEventsTimeout;
   es una píldora blanca dibujada (misma posición: abajo-centro, 250×52 px,
   margen 40) sin glifos, y el texto va al título de la ventana. Con el giro
   añadido, la etiqueta de la fase `Giro` es nueva y la de etapa 3 ya no es el
-  literal del HTML (anuncia la inclinación de 20°).
+  literal del HTML (anuncia la inclinación de 60°).
 - **Cursores** `grab`/`grabbing` colapsan en un solo `POINTING_HAND`
   (GLFW no tiene esas formas).
 - El CSS `#boton.activo` (rojo) está **muerto en la demo** (el JS nunca añade
@@ -150,27 +152,29 @@ captura con `xwd -out` y análisis de píxeles sobre PPM (umbral < 130 por MSAA
   3×3) sin mover la huella, y el título indica celdas y reparto («Cuadrícula
   de 9 celdas (3×3)»).
 - **Etapa 3 opción 1**: cubo **centrado** — centroide a ~10 px de (W/2, H/2) —
-  ya con los 20° aplicados: la silueta queda comprimida vs el cubo recto
-  (medido 2026-12, umbral 130, coordenadas raíz con origen de ventana (5,29):
-  canto superior 232→251, borde inferior 474→453). El arrastre mueve el
-  centroide ~10 px (pivote central).
+  ya con los 60° aplicados (medido 2026-12, umbral 130, coordenadas raíz con
+  origen de ventana (5,29)): bbox del cubo recto (233,473,534,745) frente al
+  inclinado (236,490,533,746) — a 60° el canto superior apenas se mueve y el
+  inferior baja ~17 px, y la cuenta de píxeles de línea cae de ~1450 a ~1160.
+  El arrastre mueve el centroide ~10 px (pivote central).
 - **Fase de giro (señales medidas)**: entre t≈2,0 s y t≈3,0 s tras el `Espacio`
-  el canto superior desciende ~19 px (techo hacia la cámara); los frames de
-  reposo de etapa 3 son idénticos por md5 en el área de la app (solo cambia
-  el panel del escritorio: excluir x<300 px de los hashes de root). Prueba de
-  cancelación: arrastrar 44 px hacia arriba (44·0,008 rad ≈ 20,2°) recupera
-  el bbox del cubo recto (232/474/534/745, ±1 px) — confirma los 20° exactos
-  y el seed del arrastre. En opción 2 los títulos «Giro de corrección…» y
-  «columnas inclinadas 20°» aparecen en sus ventanas de tiempo.
+  la silueta se comprime hacia abajo mientras el medidor recorre 0→+60; los
+  frames de reposo de etapa 3 dan el mismo perfil (solo cambia el panel del
+  escritorio: excluir x<300 px de las comparaciones de root). Prueba de
+  cancelación: partiendo del techo +150, arrastrar 327 px hacia arriba
+  (150° a 2,18 px/°) recupera el bbox del cubo recto
+  (±2 px) — confirma los 60° exactos del seed y del cierre del giro. En opción
+  2 los títulos «Giro de corrección…» y «columnas inclinadas 60°» aparecen en
+  sus ventanas de tiempo.
 - **Etapa 3 opción 2**: escalera decreciente — con 7×1, el tope de líneas del
   tercio izquierdo queda ~155 px más alto que el del derecho; con 3×3 la
   diferencia es menor (~33 px) porque el apilado fila-mayor compensa perspectiva.
 - **Medidor del eje X (stdout, medido 2026-12)**: el log (valores separados por
   `\r`, parsear con `Eje X:\s*([+-]\d+\.\d)`) arranca en 0.0, alcanza −90.0 en
-  el tumbado, aterriza en +20.0 exacto al terminar el giro, y responde al
-  arrastre: drag de +260 px satura en +110.0 y uno de −440 px (suficiente
-  recorrido: desde el techo hay que cubrir 180° ≈ 393 px) en −70.0; tras 1,5 s
-  de reposo el log deja de crecer. El smoke `-san` emite los valores sin
+  el tumbado, aterriza en +60.0 exacto al terminar el giro, y responde al
+  arrastre: drag de +200 px satura en +150.0 y uno de 373 px hacia arriba
+  (−171°, con recorrido de sobra para el margen de 90°) satura en −30.0; tras
+  1,5 s de reposo el log deja de crecer. El smoke `-san` emite los valores sin
   reportes. Nota: `grep -c` cuenta líneas y todo el medidor es UNA línea: usa
   `grep -oc`/parseo por `\r`.
 - El menú re-pregunta lo inválido (probar con `printf 'x\n2\n101\n9\n'`) y el
