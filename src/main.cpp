@@ -26,6 +26,9 @@ namespace {
 
 void printHint() {
     std::cout << "  - Arrastra con el boton izquierdo para moverte; rueda para zoom.\n"
+                 "  - Espacio: relieve 3D (la cuadrícula se tumba, cada proceso se\n"
+                 "    extruye a la altura de sus MiB y gira 60°; arrastra para orbitar,\n"
+                 "    rueda para acercar, Espacio vuelve al mapa 2D).\n"
                  "  - El titulo muestra el proceso bajo el cursor.\n"
                  "  - Ctrl+C o Ctrl+Q: salir.\n";
 }

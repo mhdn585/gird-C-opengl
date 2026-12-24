@@ -2,14 +2,19 @@
 
 #include <cstdint>
 #include <memory>
+#include <utility>
 
 #include "app/ExitReason.h"
 #include "app/RamPoller.h"
 #include "render/Renderer.h"
+#include "scene/Cam3D.h"
 #include "scene/Camera2D.h"
 #include "scene/Grid.h"
 #include "scene/GridLod.h"
+#include "scene/Ram3D.h"
 #include "scene/RamLayout.h"
+#include "scene/Rotacion.h"
+#include "scene/Secuencia3D.h"
 
 struct GLFWwindow;
 
@@ -29,6 +34,13 @@ namespace app {
 /// pregunta una vez por frame y, si hay snapshot mas nuevo, reconstruye el
 /// layout y marca el relleno como sucio. La geometria de lineas no depende de
 /// los datos: solo de la camara (LOD + rebasing).
+///
+/// Espacio cambia entre el mapa 2D y un RELIEVE 3D (port del mecanismo de
+/// `ramview-3D-test`, con desviaciones documentadas): la cuadrícula se tumba
+/// (0,9 s), cada PROCESO se extruye a una altura propia segun sus MiB con el
+/// mismo v del mapa de calor (1,2 s) y la escena rígida gira 60° sobre X
+/// (0,9 s); el arrastre orbita y la rueda acerca. La vuelta replica las fases
+/// en espejo. En TresD el sondeo re-sube suelo y prismas como en 2D.
 ///
 /// `run()` es bloqueante: retorna al cerrarse la ventana con el motivo de
 /// salida.
@@ -73,12 +85,36 @@ private:
     void closeSession(ExitReason reason);
     /// Reconstruye la geometría LOD de líneas alrededor de la cámara.
     void refreshGeometry();
+    /// Version con origen y densidad explicitos: la entrada en 3D re-encuadra
+    /// el LOD al fit de la hoja (no al zoom 2D en curso) y re-basea al centro
+    /// exacto de la grid.
+    void refreshGeometryCon(const scene::Origin& origen, double unitsPerPixel);
     /// Re-sube el relleno coloreado si algo lo pide (snapshot nuevo, zoom o
     /// re-base del origen). Barato: ~3 quads por proceso.
     void refreshFill();
+    /// Re-sube suelo/prismas del modo 3D si algo lo pide (mismos gatillos que
+    /// refreshFill, + el progreso de extrusion de la secuencia).
+    void refreshRelieve3D();
     /// Proceso bajo el cursor (o -1) + título informativo.
     void updateHover();
     void updateTitle();
+
+    // --- modo 3D (Espacio) ---
+    /// Espacio: DosD inicia la ida (re-encuadre LOD al fit 3D y re-base al
+    /// centro de la grid); TresD inicia la vuelta desde la pose del arrastre.
+    /// Durante Transicion se ignora (bloqueada).
+    void toggle3D();
+    /// Handoffs de la secuencia: al acabar la ida siembra el arrastre en el
+    /// angulo de reposo; al acabar la vuelta restaura la geometria del 2D.
+    void avanzarSecuencia3D(double dt);
+    /// VP + modelo (dobles -> float) y pase 3D del renderer.
+    void render3D();
+    /// Hover en 3D: raycast cursor-hoja (solo en etapa TresD).
+    void updateHover3D();
+    /// Angulos del grupo rigido para el frame actual: los de la secuencia
+    /// (DosD/Transicion) o los del arrastre (TresD). {X, Y}.
+    [[nodiscard]] std::pair<double, double> angulos3D() const;
+    [[nodiscard]] const char* etiquetaFase3D() const;
     /// True si hay (re)construir geometría de líneas este frame.
     [[nodiscard]] bool needsRebuild() const;
 
@@ -108,6 +144,22 @@ private:
     double cursorY_ = 0.0;
     int fbWidth_ = kInitialWidth;
     int fbHeight_ = kInitialHeight;
+
+    // --- estado del modo 3D ---
+    scene::Secuencia3D secuencia3d_;        ///< Ida/vuelta con Espacio.
+    scene::Rotacion rotacion3d_;            ///< Arrastre orbital en etapa TresD.
+    scene::ConfEscena3D conf3d_{};          ///< Encuadre derivado de la grid.
+    std::vector<double> alturas3d_;         ///< Una altura por span (MiB->v).
+    double dolly3d_ = 1.0;                  ///< Rueda en 3D: 0,5x (lejos) .. 4x.
+    double prismaProgresoPrev_ = -1.0;      ///< Ultimo progreso subido a GL.
+    bool arrastrando3d_ = false;
+    double tPrev_ = 0.0;                    ///< Reloj del tick de animacion.
+
+    /// Rango de dolly de la rueda en 3D (multiplicador sobre la distancia
+    /// de fit; 1 = encuadre inicial). Base por scroll identica al zoom 2D.
+    static constexpr double kDolly3DMin = 0.5;
+    static constexpr double kDolly3DMax = 4.0;
+    static constexpr double kDolly3DBase = 1.15;
 };
 
 } // namespace app
