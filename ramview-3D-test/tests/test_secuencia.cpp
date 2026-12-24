@@ -95,18 +95,36 @@ int main() {
     check(cerca(s.estado().posCajaY - s.estado().escalaCajaY / 2.0, 0.0, 1e-6),
           "la base de la caja queda pegada a y=0 (a mitad)");
 
-    // --- final de extrusion -> etapa 3 ---
+    // --- final de extrusion -> fase de giro (la etapa 3 ya no es inmediata) ---
     s.tick(0.6);
-    check(s.etapa() == Etapa::Cubo && !s.bloqueada(), "etapa 3 al terminar");
-    check(cerca(s.progresoExtrusion(), 1.0), "progreso extrusion termina en 1");
-    check(s.fase() == FaseSecuencia::Ninguna, "fase reposo");
+    check(s.fase() == FaseSecuencia::Giro && s.etapa() == Etapa::Transicion,
+          "handoff extrusion -> giro");
+    check(s.bloqueada(), "el boton sigue bloqueado durante el giro");
     check(!s.estado().planoVisible, "el plano desaparece");
+    check(cerca(s.progresoExtrusion(), 1.0), "progreso extrusion termina en 1");
     check(cerca(s.estado().escalaCajaY, 2.0), "cubo completo (2x2x2)");
     check(cerca(s.estado().posCajaY, 1.0), "cubo sobre el plano (y: 0..2)");
     check(cerca(s.estado().posCajaY - s.estado().escalaCajaY / 2.0, 0.0),
           "la base de la caja queda pegada a y=0 (final)");
+    check(cerca(s.estado().rotGrupoX, 0.0), "el giro arranca en 0 (un tick, una fase)");
+    check(cerca(s.progresoCamara(), 1.0), "camara fija en pose 3D al entrar al giro");
+    s.clic();
+    check(s.fase() == FaseSecuencia::Giro, "el boton no interrumpe el giro");
 
-    // --- dt enorme: un tick cierra la fase actual, no ambas ---
+    // --- mitad del giro: ease(0.5) = 0.5 sobre los 20° ---
+    s.tick(0.45);
+    check(cerca(s.estado().rotGrupoX, Secuencia::kAnguloGiro * 0.5, 1e-12),
+          "a mitad del giro: 10° exactos");
+    check(cerca(s.progresoCamara(), 1.0), "camara sigue en pose 3D a mitad del giro");
+    check(cerca(s.progresoExtrusion(), 1.0), "el progreso de extrusion no se toca en el giro");
+
+    // --- cierre del giro -> etapa 3 ---
+    s.tick(0.45);
+    check(s.etapa() == Etapa::Cubo && !s.bloqueada(), "etapa 3 al acabar el giro");
+    check(s.fase() == FaseSecuencia::Ninguna, "fase reposo");
+    check(cerca(s.estado().rotGrupoX, Secuencia::kAnguloGiro), "inclinacion final 20° exactos");
+
+    // --- dt enorme: un tick cierra la fase actual, no las tres ---
     Secuencia br{conf};
     br.clic();
     br.tick(3.0);
@@ -114,7 +132,11 @@ int main() {
           "dt largo no salta a etapa 3");
     check(cerca(br.estado().escalaCajaY, 0.001), "la extrusion empieza de cero");
     br.tick(3.0);
-    check(br.etapa() == Etapa::Cubo, "y termina en el siguiente tick");
+    check(br.fase() == FaseSecuencia::Giro && br.etapa() == Etapa::Transicion,
+          "el segundo tick cierra la extrusion pero no el giro");
+    check(cerca(br.estado().rotGrupoX, 0.0), "el giro tambien empieza de cero");
+    br.tick(3.0);
+    check(br.etapa() == Etapa::Cubo, "y el tercero cierra el giro");
 
     // --- clic en etapa 3: reinicio total ---
     s.clic();
@@ -122,6 +144,7 @@ int main() {
     check(cerca(s.progresoExtrusion(), 0.0), "el reset deja el progreso de extrusion en 0");
     check(s.estado().planoVisible && !s.estado().cajaVisible, "plano de frente otra vez");
     check(cerca(s.estado().rotPlanoX, 0.0), "plano sin rotacion tras el reset");
+    check(cerca(s.estado().rotGrupoX, 0.0), "el reset limpia los 20° del giro");
     check(cerca(s.progresoCamara(), 0.0), "camara vuelve a la pose frontal");
     const Pose reset = s.camara();
     check(cerca(reset.ojo.y, -offYMundo(conf, distanciaFrontal(conf)), 1e-12),

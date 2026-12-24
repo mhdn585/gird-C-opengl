@@ -3,8 +3,9 @@
 ///
 /// Opcion 1 (la del HTML): un cuadrado 2D vive frente a la camara (etapa 1);
 /// un click (o Espacio) dispara la secuencia: el cuadrado se tumba en el
-/// mundo 3D y se extruye hacia arriba hasta volverse cubo con el cuadrado
-/// como base (etapa 2); en etapa 3 se rota arrastrando sobre su centro.
+/// mundo 3D, se extruye hacia arriba hasta volverse cubo con el cuadrado
+/// como base y gira 20° sobre el eje X (etapa 2); en etapa 3 se rota
+/// arrastrando sobre su centro desde esa pose inclinada.
 /// Opcion 2: lo mismo con una cuadricula de N celdas (2..100) que se tumba
 /// como piso y se extruye en columnas de altura decreciente (celda 1 la mas
 /// alta). Lineas blancas sobre fondo negro, sin caras.
@@ -46,7 +47,8 @@ using WindowPtr = std::unique_ptr<GLFWwindow, WindowDeleter>;
 constexpr const char* kEtiquetaEtapa1 = "Etapa 1: Mundo 2D — Cuadrado 2D";
 constexpr const char* kEtiquetaTumbado = "Transición: el cuadrado se tumba en el mundo 3D…";
 constexpr const char* kEtiquetaExtrusion = "Extrusión automática: el plano se convierte en cubo…";
-constexpr const char* kEtiquetaEtapa3 = "Etapa 3: Cubo 3D — El cuadrado 2D se ha convertido en cubo";
+constexpr const char* kEtiquetaGiro = "Giro de corrección: el cubo se inclina 20° sobre el eje X…";
+constexpr const char* kEtiquetaEtapa3 = "Etapa 3: Cubo 3D — Inclinado 20°, arrastra para rotarlo";
 constexpr const char* kBotonSiguiente = "Siguiente etapa →";
 constexpr const char* kBotonPuntos = "…";
 constexpr const char* kBotonReiniciar = "Reiniciar ↺";
@@ -91,10 +93,12 @@ private:
     std::vector<double> alturas_;
     bool barras_ = false;
     double pBarraPrev_ = -1.0;  // ultimo progreso subido a la malla de cajas
-    // Titulos: opcion 1 = literales del HTML; opcion 2 se re-escriben en iniciar().
+    // Titulos: opcion 1 = literales del HTML (salvo el giro anadido y su
+    // consecuencia en etapa 3); opcion 2 se re-escriben en iniciar().
     std::string etiqueta1_ = kEtiquetaEtapa1;
     std::string etiquetaTumbado_ = kEtiquetaTumbado;
     std::string etiquetaExtrusion_ = kEtiquetaExtrusion;
+    std::string etiquetaGiro_ = kEtiquetaGiro;
     std::string etiquetaEtapa3_ = kEtiquetaEtapa3;
 
     bool arrastrando_ = false;
@@ -203,7 +207,13 @@ void Demo::refrescarUI() {
     std::string etiqueta = etiqueta1_;
     const char* boton = kBotonSiguiente;
     if (etapa == scene::Etapa::Transicion) {
-        etiqueta = fase == scene::FaseSecuencia::Extrusion ? etiquetaExtrusion_ : etiquetaTumbado_;
+        if (fase == scene::FaseSecuencia::Giro) {
+            etiqueta = etiquetaGiro_;
+        } else if (fase == scene::FaseSecuencia::Extrusion) {
+            etiqueta = etiquetaExtrusion_;
+        } else {
+            etiqueta = etiquetaTumbado_;
+        }
         boton = kBotonPuntos;
     } else if (etapa == scene::Etapa::Cubo) {
         etiqueta = etiquetaEtapa3_;
@@ -276,8 +286,10 @@ bool Demo::iniciar(const scene::SeleccionDemo& sel) {
         etiquetaTumbado_ = "Transición: la cuadrícula se tumba en el mundo 3D…";
         etiquetaExtrusion_ = std::format(
             "Extrusión automática: las {} celdas suben a alturas distintas…", sel_.celdas);
+        etiquetaGiro_ = std::format(
+            "Giro de corrección: las {} columnas se inclinan 20° sobre el eje X…", sel_.celdas);
         etiquetaEtapa3_ = std::format(
-            "Etapa 3: Cuadrícula 3D — {} columnas de mayor a menor", sel_.celdas);
+            "Etapa 3: Cuadrícula 3D — {} columnas inclinadas 20°", sel_.celdas);
     }
 
     if (!glfwInit()) {
@@ -352,7 +364,15 @@ void Demo::bucle() {
             const auto etapaAntes = secuencia_.etapa();
             secuencia_.tick(dt);
             dirty_ = true;
-            if (secuencia_.fase() != faseAntes || secuencia_.etapa() != etapaAntes) {
+            const bool cambioEtapa = secuencia_.etapa() != etapaAntes;
+            if (cambioEtapa) {
+                // Transicion -> Cubo: el arrastre HEREDA los 20° del giro como
+                // pose neutra (pintar pasa a usar rotacion_.x() justo ahora;
+                // sembrar evita el salto de 20° y el clamp ±pi/2 cuenta desde
+                // aqui).
+                rotacion_.sembrar(scene::Secuencia::kAnguloGiro);
+            }
+            if (secuencia_.fase() != faseAntes || cambioEtapa) {
                 refrescarUI();
             }
         } else if (enCubo && (arrastrando_ || !rotacion_.converge())) {
@@ -375,7 +395,9 @@ void printHint(const scene::SeleccionDemo& sel) {
                                  sel.celdas, e.cols, e.rows);
     }
     std::cout << "  - Clic (o Espacio): siguiente etapa / reiniciar.\n"
-                 "  - Etapa 3: arrastra con el boton izquierdo para rotar el cubo.\n"
+                 "  - Tras la extrusión: giro automatico de 20° sobre el eje X.\n"
+                 "  - Etapa 3: arrastra con el boton izquierdo para rotar el cubo\n"
+                 "    desde esa pose inclinada (limite ±90° relativos al giro).\n"
                  "  - Ctrl+C o Ctrl+Q: salir.\n";
 }
 

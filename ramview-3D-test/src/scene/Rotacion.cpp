@@ -8,7 +8,14 @@ namespace scene {
 void Rotacion::arrastrar(double dxPx, double dyPx) {
     objetivoY_ += dxPx * kSensibilidad;
     objetivoX_ += dyPx * kSensibilidad;
-    objetivoX_ = std::clamp(objetivoX_, -kLimiteX, kLimiteX);
+    // Limite RELATIVO a la pose neutra (baseX_ = 20° tras el giro automatico).
+    objetivoX_ = std::clamp(objetivoX_, baseX_ - kLimiteX, baseX_ + kLimiteX);
+}
+
+void Rotacion::sembrar(double baseX) noexcept {
+    baseX_ = baseX;
+    objetivoX_ = baseX;
+    actualX_ = baseX;
 }
 
 void Rotacion::tick(double dt) {
@@ -18,6 +25,7 @@ void Rotacion::tick(double dt) {
 }
 
 void Rotacion::reset() noexcept {
+    baseX_ = 0.0;
     objetivoX_ = 0.0;
     objetivoY_ = 0.0;
     actualX_ = 0.0;

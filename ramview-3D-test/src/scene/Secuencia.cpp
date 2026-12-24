@@ -14,6 +14,7 @@ void Secuencia::configurarEtapa1() noexcept {
     fase_ = FaseSecuencia::Ninguna;
     tTumbado_ = 0.0;
     tExtrusion_ = 0.0;
+    tGiro_ = 0.0;
     eExtrusion_ = 0.0;
     est_ = EstadoEscena{};  // defaults: plano de frente visible, caja oculta
 }
@@ -66,6 +67,23 @@ void Secuencia::tick(double dt) {
         est_.posCajaY = altura / 2.0;          // crece hacia arriba, base fija en y=0
         if (p >= 1.0) {
             est_.planoVisible = false;
+            // Handoff a la fase de giro (desviacion intencional, no existe en
+            // el HTML): la etapa 3 no llega hasta completar los 20°. Un tick
+            // sigue cerrando UNA sola fase.
+            fase_ = FaseSecuencia::Giro;
+            tGiro_ = 0.0;
+        }
+        return;
+    }
+
+    if (fase_ == FaseSecuencia::Giro) {
+        tGiro_ += dt;
+        const double p = std::min(tGiro_ / kDurGiro, 1.0);
+        // Mismo rotGrupoX que consume pintar(): pivote en el propio centro de
+        // la caja (op. 1, modelo T·G·S) o del volumen (op. 2, T(piv)·G·T(-piv)).
+        est_.rotGrupoX = kAnguloGiro * easeInOutQuad(p);
+        if (p >= 1.0) {
+            est_.rotGrupoX = kAnguloGiro;  // 20° exactos, sin residuo de easing
             etapa_ = Etapa::Cubo;
             fase_ = FaseSecuencia::Ninguna;
         }
@@ -79,8 +97,8 @@ double Secuencia::progresoCamara() const noexcept {
     if (fase_ == FaseSecuencia::Tumbado) {
         return easeInOutQuad(tTumbado_ / kDurTumbado);
     }
-    if (fase_ == FaseSecuencia::Extrusion) {
-        return 1.0;
+    if (fase_ == FaseSecuencia::Extrusion || fase_ == FaseSecuencia::Giro) {
+        return 1.0;  // camara en pose 3D hasta el final de la secuencia
     }
     return 0.0;  // etapa 1: pose frontal
 }

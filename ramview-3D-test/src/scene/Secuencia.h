@@ -5,10 +5,10 @@
 namespace scene {
 
 /// Etapas de la demo: DosD = etapa 1, Transicion = etapa 2 (tumbado +
-/// extrusion automaticos), Cubo = etapa 3 (rotacion con el raton).
+/// extrusion + giro automaticos), Cubo = etapa 3 (rotacion con el raton).
 enum class Etapa { DosD, Transicion, Cubo };
 
-enum class FaseSecuencia { Ninguna, Tumbado, Extrusion };
+enum class FaseSecuencia { Ninguna, Tumbado, Extrusion, Giro };
 
 /// Curva de la demo: p < 0.5 ? 2p^2 : 1 - (-2p + 2)^2 / 2.
 [[nodiscard]] double easeInOutQuad(double p);
@@ -16,7 +16,7 @@ enum class FaseSecuencia { Ninguna, Tumbado, Extrusion };
 /// Transformadas visibles derivadas del estado de la secuencia.
 /// Escala/plano/box mapean 1:1 los objetos LineSegments del HTML.
 struct EstadoEscena {
-    double rotGrupoX = 0.0;   // giro del grupo durante el tumbado (-pi/2 * e)
+    double rotGrupoX = 0.0;   // giro del grupo: tumbado (-pi/2 * e), luego fase Giro (+20° * e)
     double rotGrupoY = 0.0;   // lo inyecta la app desde Rotacion en etapa 3
     double rotPlanoX = 0.0;   // el plano se tumba sobre si mismo tras el handoff
     double escalaCajaY = 0.001;  // caja BoxGeometry(2,1,2): alto base 1
@@ -31,6 +31,10 @@ class Secuencia {
 public:
     static constexpr double kDurTumbado = 0.9;    // s
     static constexpr double kDurExtrusion = 1.2;  // s
+    static constexpr double kDurGiro = 0.9;       // s
+    /// Inclinacion final de correccion sobre el eje X: 20° exactos (pi/9).
+    /// Desviacion intencional pedida explicitamente: no existe en el HTML.
+    static constexpr double kAnguloGiro = kPi / 9.0;
 
     explicit Secuencia(const ConfDemo& conf) : conf_(conf) {}
 
@@ -71,6 +75,7 @@ private:
     FaseSecuencia fase_ = FaseSecuencia::Ninguna;
     double tTumbado_ = 0.0;
     double tExtrusion_ = 0.0;
+    double tGiro_ = 0.0;
     double eExtrusion_ = 0.0;
     EstadoEscena est_{};
 };

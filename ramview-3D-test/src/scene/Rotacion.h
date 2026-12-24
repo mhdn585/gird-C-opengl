@@ -8,6 +8,9 @@ namespace scene {
 /// puntero del HTML: sensibilidad 0.008 rad/px, limite de X a +/-pi/2 (no dar
 /// la vuelta completa) y suavizado exponencial con factor min(1, dt * 12).
 /// El cubo NO rota solo: solo sigue al objetivo acumulado por el arrastre.
+/// La pose neutra puede sembrarse con sembrar() (la app inyecta los 20° del
+/// giro automatico de correccion al heredar el control); el limite +/-pi/2 se
+/// mide RELATIVA a esa base, y reset() la devuelve a 0.
 class Rotacion {
 public:
     static constexpr double kSensibilidad = 0.008;
@@ -17,6 +20,10 @@ public:
 
     /// Movimiento del raton en pixeles (dx, dy) mientras se arrastra.
     void arrastrar(double dxPx, double dyPx);
+
+    /// Fija la pose neutra X sin animar (handoff del giro -> arrastre sin
+    /// saltos): base, objetivo y actual quedan en baseX.
+    void sembrar(double baseX) noexcept;
 
     /// Paso del bucle de animacion: acerca la rotacion actual al objetivo.
     void tick(double dt);
@@ -36,6 +43,7 @@ public:
     [[nodiscard]] bool converge() const noexcept;
 
 private:
+    double baseX_ = 0.0;      // pose neutra: 0, o 20° si el giro la sembro
     double objetivoX_ = 0.0;
     double objetivoY_ = 0.0;
     double actualX_ = 0.0;
