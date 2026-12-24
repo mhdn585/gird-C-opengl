@@ -44,6 +44,11 @@ add_executable(test_rotacion test_rotacion.cpp)
 target_link_libraries(test_rotacion PRIVATE ramview_core)
 add_test(NAME rotacion COMMAND test_rotacion)
 
+# --- relieve 3D del layout: alturas por proceso, suelo y prismas (pre-tumbado) ---
+add_executable(test_ram3d test_ram3d.cpp)
+target_link_libraries(test_ram3d PRIVATE ramview_core)
+add_test(NAME ram3d COMMAND test_ram3d)
+
 # --- pipeline completo sin GUI: /proc falso -> scan -> layout -> geometria ---
 add_executable(test_pipeline test_pipeline.cpp ../src/app/RamPoller.cpp)
 target_link_libraries(test_pipeline PRIVATE ramview_core ramview_proc)
